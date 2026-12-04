@@ -23,6 +23,9 @@ public class User {
     @Column(name = "created_at", nullable = false, updatable = false)
     private Instant createdAt;
 
+    @Column(name = "session_version", nullable = false)
+    private int sessionVersion;
+
     protected User() {}
 
     public User(String email, String name, String passwordHash, Instant createdAt) {
@@ -32,7 +35,14 @@ public class User {
         this.createdAt = createdAt;
     }
 
+    /** Sets a new password hash and invalidates every session issued before. */
+    public void changePassword(String passwordHash) {
+        this.passwordHash = passwordHash;
+        this.sessionVersion++;
+    }
+
     public Long getId() { return id; }
+    public int getSessionVersion() { return sessionVersion; }
     public String getEmail() { return email; }
     public String getName() { return name; }
     public String getPasswordHash() { return passwordHash; }

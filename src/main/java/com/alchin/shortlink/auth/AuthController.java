@@ -59,6 +59,16 @@ public class AuthController {
         return UserResponse.from(auth.currentUser(principal));
     }
 
+    @PutMapping("/password")
+    @Operation(summary = "Change the password",
+            description = "Signs out all other sessions and bearer tokens; the current browser session is renewed.")
+    public ResponseEntity<UserResponse> changePassword(@AuthenticationPrincipal AuthUser principal,
+                                                       @Valid @RequestBody ChangePasswordRequest request,
+                                                       HttpServletResponse response) {
+        User user = auth.changePassword(principal, request.currentPassword(), request.newPassword());
+        return withSession(HttpStatus.OK, user, response);
+    }
+
     @DeleteMapping("/me")
     @Operation(summary = "Permanently delete the account, its links and their analytics")
     public ResponseEntity<Void> deleteAccount(@AuthenticationPrincipal AuthUser principal,

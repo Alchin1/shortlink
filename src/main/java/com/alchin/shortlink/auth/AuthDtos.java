@@ -19,6 +19,10 @@ public final class AuthDtos {
             @NotBlank(message = "Please enter your email.") String email,
             @NotBlank(message = "Please enter your password.") String password) {}
 
+    public record ChangePasswordRequest(
+            @NotBlank(message = "Please enter your current password.") String currentPassword,
+            @NotBlank(message = "Please choose a new password.") @Size(min = 8, max = 72, message = "Password must be 8 to 72 characters.") String newPassword) {}
+
     public record DeleteAccountRequest(@NotBlank(message = "Please confirm with your password.") String password) {}
 
     public record UserResponse(Long id, String name, String email, Instant createdAt) {

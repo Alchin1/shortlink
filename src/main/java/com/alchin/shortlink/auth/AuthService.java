@@ -16,10 +16,12 @@ public class AuthService {
     private final UserRepository users;
     private final PasswordEncoder passwordEncoder;
     private final Clock clock;
+    private final SessionVersions sessionVersions;
     /** Compared against when the email is unknown so both failure paths take similar time. */
     private final String dummyHash;
 
-    public AuthService(UserRepository users, PasswordEncoder passwordEncoder, Clock clock) {
+    public AuthService(UserRepository users, PasswordEncoder passwordEncoder, Clock clock, SessionVersions sessionVersions) {
+        this.sessionVersions = sessionVersions;
         this.users = users;
         this.passwordEncoder = passwordEncoder;
         this.clock = clock;
@@ -60,6 +62,28 @@ public class AuthService {
                 .orElseThrow(() -> ApiException.unauthorized("Your account no longer exists."));
     }
 
+    /** Changes the password and signs out every other session; returns the updated user. */
+    @Transactional
+    public User changePassword(AuthUser principal, String currentPassword, String newPassword) {
+        User user = currentUser(principal);
+        if (!passwordEncoder.matches(currentPassword, user.getPasswordHash())) {
+            throw ApiException.badRequest("The current password is incorrect.");
+        }
+        validatePassword(newPassword);
+        if (passwordEncoder.matches(newPassword, user.getPasswordHash())) {
+            throw ApiException.badRequest("Choose a password different from the current one.");
+        }
+        setPassword(user, newPassword);
+        return user;
+    }
+
+    /** Stores a new password hash and invalidates all existing sessions of the user. */
+    void setPassword(User user, String newPassword) {
+        user.changePassword(passwordEncoder.encode(newPassword));
+        users.saveAndFlush(user);
+        sessionVersions.invalidate(user.getId());
+    }
+
     @Transactional
     public void deleteAccount(AuthUser principal, String password) {
         User user = currentUser(principal);
@@ -67,6 +91,7 @@ public class AuthService {
             throw ApiException.badRequest("The password is incorrect.");
         }
         users.delete(user);
+        sessionVersions.invalidate(user.getId());
     }
 
     static String normalizeEmail(String email) {

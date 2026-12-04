@@ -21,10 +21,12 @@ import java.util.List;
  */
 public class JwtAuthFilter extends OncePerRequestFilter {
     private final TokenService tokens;
+    private final SessionVersions sessionVersions;
     private final String cookieName;
 
-    public JwtAuthFilter(TokenService tokens, String cookieName) {
+    public JwtAuthFilter(TokenService tokens, SessionVersions sessionVersions, String cookieName) {
         this.tokens = tokens;
+        this.sessionVersions = sessionVersions;
         this.cookieName = cookieName;
     }
 
@@ -33,7 +35,10 @@ public class JwtAuthFilter extends OncePerRequestFilter {
             throws ServletException, IOException {
         String token = resolveToken(request);
         if (token != null) {
-            tokens.verify(token).ifPresent(user -> {
+            tokens.verifyWithVersion(token)
+                    .filter(v -> sessionVersions.isCurrent(v.user().id(), v.sessionVersion()))
+                    .map(TokenService.Verified::user)
+                    .ifPresent(user -> {
                 var auth = new UsernamePasswordAuthenticationToken(user, null, List.of(new SimpleGrantedAuthority("ROLE_USER")));
                 SecurityContext context = SecurityContextHolder.createEmptyContext();
                 context.setAuthentication(auth);

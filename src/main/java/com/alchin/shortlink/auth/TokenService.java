@@ -15,6 +15,10 @@ import java.util.Optional;
 @Service
 public class TokenService {
     static final String ISSUER = "shortlink";
+    static final String VERSION_CLAIM = "ver";
+
+    /** A valid token's user and the session version it was issued with. */
+    public record Verified(AuthUser user, int sessionVersion) {}
 
     private final JwtEncoder encoder;
     private final JwtDecoder decoder;
@@ -38,6 +42,7 @@ public class TokenService {
                 .issuedAt(now)
                 .expiresAt(now.plus(ttl))
                 .claim("email", user.getEmail())
+                .claim(VERSION_CLAIM, user.getSessionVersion())
                 .build();
         return encoder.encode(JwtEncoderParameters.from(JwsHeader.with(MacAlgorithm.HS256).build(), claims)).getTokenValue();
     }
@@ -46,6 +51,17 @@ public class TokenService {
         try {
             Jwt jwt = decoder.decode(token);
             return Optional.of(new AuthUser(Long.valueOf(jwt.getSubject()), jwt.getClaimAsString("email")));
+        } catch (JwtException | IllegalArgumentException e) {
+            return Optional.empty();
+        }
+    }
+
+    public Optional<Verified> verifyWithVersion(String token) {
+        try {
+            Jwt jwt = decoder.decode(token);
+            Object version = jwt.getClaim(VERSION_CLAIM);
+            int v = version instanceof Number n ? n.intValue() : 0; // tokens from before versioning count as 0
+            return Optional.of(new Verified(new AuthUser(Long.valueOf(jwt.getSubject()), jwt.getClaimAsString("email")), v));
         } catch (JwtException | IllegalArgumentException e) {
             return Optional.empty();
         }

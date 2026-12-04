@@ -1,6 +1,7 @@
 package com.alchin.shortlink.config;
 
 import com.alchin.shortlink.auth.JwtAuthFilter;
+import com.alchin.shortlink.auth.SessionVersions;
 import com.alchin.shortlink.auth.TokenService;
 import com.alchin.shortlink.common.JsonErrors;
 import com.alchin.shortlink.ratelimit.RateLimitFilter;
@@ -55,7 +56,8 @@ public class SecurityConfig {
     }
 
     @Bean
-    public SecurityFilterChain securityFilterChain(HttpSecurity http, TokenService tokens, AppProperties properties) throws Exception {
+    public SecurityFilterChain securityFilterChain(HttpSecurity http, TokenService tokens, SessionVersions sessionVersions,
+                                                   AppProperties properties) throws Exception {
         String sessionCookie = properties.jwt().cookieName();
         CookieCsrfTokenRepository csrfRepository = CookieCsrfTokenRepository.withHttpOnlyFalse();
         csrfRepository.setCookieCustomizer(c -> c.sameSite("Lax").secure(properties.jwt().cookieSecure()).path("/"));
@@ -71,7 +73,7 @@ public class SecurityConfig {
                 .formLogin(AbstractHttpConfigurer::disable)
                 .logout(AbstractHttpConfigurer::disable)
                 .requestCache(AbstractHttpConfigurer::disable)
-                .addFilterBefore(new JwtAuthFilter(tokens, sessionCookie), UsernamePasswordAuthenticationFilter.class)
+                .addFilterBefore(new JwtAuthFilter(tokens, sessionVersions, sessionCookie), UsernamePasswordAuthenticationFilter.class)
                 .addFilterAfter(new RateLimitFilter(properties.rateLimit()), UsernamePasswordAuthenticationFilter.class)
                 .exceptionHandling(e -> e
                         .authenticationEntryPoint((req, res, ex) ->
@@ -86,7 +88,7 @@ public class SecurityConfig {
                         .frameOptions(f -> f.deny()))
                 .authorizeHttpRequests(auth -> auth
                         .requestMatchers(HttpMethod.POST, "/api/links").permitAll()
-                        .requestMatchers("/api/links", "/api/links/**", "/api/stats/**", "/api/auth/me").authenticated()
+                        .requestMatchers("/api/links", "/api/links/**", "/api/stats/**", "/api/auth/me", "/api/auth/password").authenticated()
                         .anyRequest().permitAll());
         return http.build();
     }
