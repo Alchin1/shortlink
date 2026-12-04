@@ -184,7 +184,7 @@ To build the single production jar: `cd frontend && npm run build && cd .. && mv
 | `DB_URL` | `jdbc:postgresql://localhost:5432/shortlink` | JDBC URL (for Neon add `?sslmode=require`) |
 | `DB_USER` / `DB_PASSWORD` | `shortlink` | Database credentials |
 | `JWT_SECRET` | random per start | **Required in production.** 32+ characters; signs sessions and keys the visitor hash |
-| `PUBLIC_BASE_URL` | request origin | Public origin used in short URLs, e.g. `https://shortlink.onrender.com` |
+| `PUBLIC_BASE_URL` | request origin | Public origin used in short URLs, e.g. `https://<your-service>.onrender.com`; on Render it defaults to the service URL |
 | `COOKIE_SECURE` | `false` | Set `true` behind HTTPS |
 | `JWT_TTL` | `7d` | Session lifetime |
 | `SAFE_BROWSING_API_KEY` | empty | Enables Google Safe Browsing checks |
