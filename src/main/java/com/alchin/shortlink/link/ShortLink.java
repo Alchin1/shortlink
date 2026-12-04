@@ -1,7 +1,8 @@
 package com.alchin.shortlink.link;
 
 import jakarta.persistence.*;
-import java.time.LocalDateTime;
+
+import java.time.Instant;
 
 @Entity
 @Table(name = "short_links")
@@ -10,36 +11,87 @@ public class ShortLink {
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
 
-    @Column(nullable = false, length = 2048)
-    private String originalUrl;
-
-    @Column(nullable = false, unique = true, length = 12)
+    @Column(nullable = false, unique = true, length = 32)
     private String code;
 
-    @Column(nullable = false)
-    private LocalDateTime createdAt;
+    @Column(name = "original_url", nullable = false, length = 2048)
+    private String originalUrl;
 
-    private LocalDateTime expiresAt;
+    @Column(length = 200)
+    private String title;
+
+    @Column(name = "owner_id")
+    private Long ownerId;
+
+    @Column(name = "custom_alias", nullable = false)
+    private boolean customAlias;
 
     @Column(nullable = false)
+    private boolean active = true;
+
+    @Column(name = "created_at", nullable = false, updatable = false)
+    private Instant createdAt;
+
+    @Column(name = "updated_at", nullable = false)
+    private Instant updatedAt;
+
+    @Column(name = "expires_at")
+    private Instant expiresAt;
+
+    /** Maintained atomically in SQL by the click recorder; never written through the entity. */
+    @Column(name = "click_count", nullable = false, insertable = false, updatable = false)
     private long clickCount;
+
+    @Column(name = "last_clicked_at", insertable = false, updatable = false)
+    private Instant lastClickedAt;
 
     protected ShortLink() {}
 
-    public ShortLink(String originalUrl, String code, LocalDateTime expiresAt) {
-        this.originalUrl = originalUrl;
+    public ShortLink(String code, String originalUrl, String title, Long ownerId, boolean customAlias,
+                     Instant expiresAt, Instant now) {
         this.code = code;
+        this.originalUrl = originalUrl;
+        this.title = title;
+        this.ownerId = ownerId;
+        this.customAlias = customAlias;
         this.expiresAt = expiresAt;
-        this.createdAt = LocalDateTime.now();
-        this.clickCount = 0;
+        this.createdAt = now;
+        this.updatedAt = now;
+    }
+
+    public void update(String originalUrl, String title, Instant expiresAt, boolean active, Instant now) {
+        this.originalUrl = originalUrl;
+        this.title = title;
+        this.expiresAt = expiresAt;
+        this.active = active;
+        this.updatedAt = now;
+    }
+
+    public void changeAlias(String alias) {
+        this.code = alias;
+        this.customAlias = true;
+    }
+
+    public boolean isExpiredAt(Instant now) {
+        return expiresAt != null && !now.isBefore(expiresAt);
+    }
+
+    public LinkStatus statusAt(Instant now) {
+        if (!active) return LinkStatus.DISABLED;
+        if (isExpiredAt(now)) return LinkStatus.EXPIRED;
+        return LinkStatus.ACTIVE;
     }
 
     public Long getId() { return id; }
-    public String getOriginalUrl() { return originalUrl; }
     public String getCode() { return code; }
-    public LocalDateTime getCreatedAt() { return createdAt; }
-    public LocalDateTime getExpiresAt() { return expiresAt; }
+    public String getOriginalUrl() { return originalUrl; }
+    public String getTitle() { return title; }
+    public Long getOwnerId() { return ownerId; }
+    public boolean isCustomAlias() { return customAlias; }
+    public boolean isActive() { return active; }
+    public Instant getCreatedAt() { return createdAt; }
+    public Instant getUpdatedAt() { return updatedAt; }
+    public Instant getExpiresAt() { return expiresAt; }
     public long getClickCount() { return clickCount; }
-    public void recordClick() { clickCount++; }
-    public boolean isExpired() { return expiresAt != null && LocalDateTime.now().isAfter(expiresAt); }
+    public Instant getLastClickedAt() { return lastClickedAt; }
 }

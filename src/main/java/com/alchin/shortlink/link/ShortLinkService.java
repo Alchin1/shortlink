@@ -1,54 +1,196 @@
 package com.alchin.shortlink.link;
 
+import com.alchin.shortlink.common.ApiException;
+import com.alchin.shortlink.link.LinkDtos.CreateLinkRequest;
+import com.alchin.shortlink.link.LinkDtos.UpdateLinkRequest;
+import com.alchin.shortlink.safety.UrlSafetyService;
+import jakarta.persistence.criteria.Predicate;
+import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Sort;
+import org.springframework.data.jpa.domain.Specification;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-import java.security.SecureRandom;
-import java.time.LocalDateTime;
+import java.time.Clock;
+import java.time.Instant;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Locale;
+import java.util.Objects;
+import java.util.regex.Pattern;
 
 @Service
 public class ShortLinkService {
-    private static final String CHARS = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789";
-    private final SecureRandom random = new SecureRandom();
-    private final ShortLinkRepository repository;
+    public static final int GENERATED_CODE_LENGTH = 7;
+    private static final int MAX_GENERATION_ATTEMPTS = 10;
+    private static final Pattern ALIAS_PATTERN = Pattern.compile("^[A-Za-z0-9_-]{3,32}$");
 
-    public ShortLinkService(ShortLinkRepository repository) {
+    private final ShortLinkRepository repository;
+    private final CodeGenerator codeGenerator;
+    private final UrlSafetyService urlSafety;
+    private final LinkCache cache;
+    private final Clock clock;
+
+    public ShortLinkService(ShortLinkRepository repository, CodeGenerator codeGenerator, UrlSafetyService urlSafety,
+                            LinkCache cache, Clock clock) {
         this.repository = repository;
+        this.codeGenerator = codeGenerator;
+        this.urlSafety = urlSafety;
+        this.cache = cache;
+        this.clock = clock;
     }
 
-    public ShortLink create(String originalUrl, LocalDateTime expiresAt) {
-        if (originalUrl == null || !(originalUrl.startsWith("http://") || originalUrl.startsWith("https://"))) {
-            throw new IllegalArgumentException("URL must start with http:// or https://");
+    /** Creates a link. {@code ownerId} is null for anonymous links, which cannot use aliases or be managed later. */
+    @Transactional
+    public ShortLink create(Long ownerId, CreateLinkRequest request, String serviceHost) {
+        String url = urlSafety.validate(request.url(), serviceHost);
+        Instant now = clock.instant();
+        validateExpiry(request.expiresAt(), now);
+
+        String alias = trimToNull(request.alias());
+        String code;
+        if (alias != null) {
+            if (ownerId == null) throw ApiException.unauthorized("Sign in to choose a custom alias.");
+            validateAlias(alias);
+            ensureAvailable(alias);
+            code = alias;
+        } else {
+            code = uniqueCode();
         }
-        if (expiresAt != null && !expiresAt.isAfter(LocalDateTime.now())) {
-            throw new IllegalArgumentException("Expiration must be in the future");
+        String title = ownerId == null ? null : trimToNull(request.title());
+        ShortLink link = new ShortLink(code, url, title, ownerId, alias != null, request.expiresAt(), now);
+        try {
+            return repository.saveAndFlush(link);
+        } catch (DataIntegrityViolationException e) {
+            throw ApiException.conflict("The alias \"" + code + "\" is already taken.");
         }
-        return repository.save(new ShortLink(originalUrl, nextCode(), expiresAt));
+    }
+
+    @Transactional(readOnly = true)
+    public Page<ShortLink> list(Long ownerId, String query, String status, String sort, int page, int size) {
+        Instant now = clock.instant();
+        String q = trimToNull(query);
+        String statusFilter = status == null || status.isBlank() ? "all" : status.toLowerCase(Locale.ROOT);
+        if (!List.of("all", "active", "expired", "disabled").contains(statusFilter)) {
+            throw ApiException.badRequest("Unknown status filter: " + status);
+        }
+
+        Specification<ShortLink> spec = (root, cq, cb) -> {
+            List<Predicate> predicates = new ArrayList<>();
+            predicates.add(cb.equal(root.get("ownerId"), ownerId));
+            if (q != null) {
+                String like = "%" + escapeLike(q.toLowerCase(Locale.ROOT)) + "%";
+                predicates.add(cb.or(
+                        cb.like(cb.lower(root.get("code")), like, '\\'),
+                        cb.like(cb.lower(root.get("originalUrl")), like, '\\'),
+                        cb.like(cb.lower(cb.coalesce(root.<String>get("title"), "")), like, '\\')));
+            }
+            switch (statusFilter) {
+                case "active" -> {
+                    predicates.add(cb.isTrue(root.get("active")));
+                    predicates.add(cb.or(cb.isNull(root.get("expiresAt")), cb.greaterThan(root.<Instant>get("expiresAt"), now)));
+                }
+                case "expired" -> {
+                    predicates.add(cb.isNotNull(root.get("expiresAt")));
+                    predicates.add(cb.lessThanOrEqualTo(root.<Instant>get("expiresAt"), now));
+                }
+                case "disabled" -> predicates.add(cb.isFalse(root.get("active")));
+                default -> { }
+            }
+            return cb.and(predicates.toArray(Predicate[]::new));
+        };
+
+        Sort order = switch (sort == null ? "newest" : sort.toLowerCase(Locale.ROOT)) {
+            case "newest" -> Sort.by(Sort.Order.desc("createdAt"));
+            case "oldest" -> Sort.by(Sort.Order.asc("createdAt"));
+            case "clicks" -> Sort.by(Sort.Order.desc("clickCount"), Sort.Order.desc("createdAt"));
+            case "recent" -> Sort.by(Sort.Order.desc("lastClickedAt").nullsLast(), Sort.Order.desc("createdAt"));
+            case "alias" -> Sort.by(Sort.Order.asc("code"));
+            default -> throw ApiException.badRequest("Unknown sort order: " + sort);
+        };
+        int safeSize = Math.min(Math.max(size, 1), 100);
+        return repository.findAll(spec, PageRequest.of(Math.max(page, 0), safeSize, order.and(Sort.by(Sort.Order.desc("id")))));
+    }
+
+    @Transactional(readOnly = true)
+    public ShortLink getOwned(Long ownerId, Long id) {
+        return repository.findByIdAndOwnerId(id, ownerId)
+                .orElseThrow(() -> ApiException.notFound("Link not found."));
     }
 
     @Transactional
-    public ShortLink resolve(String code) {
-        ShortLink link = repository.findByCode(code)
-                .orElseThrow(() -> new LinkNotFoundException("Short link not found"));
-        if (link.isExpired()) {
-            throw new LinkExpiredException("Short link has expired");
+    public ShortLink update(Long ownerId, Long id, UpdateLinkRequest request, String serviceHost) {
+        ShortLink link = getOwned(ownerId, id);
+        Instant now = clock.instant();
+        String previousCode = link.getCode();
+        String url = urlSafety.validate(request.url(), serviceHost);
+
+        String alias = trimToNull(request.alias());
+        if (alias != null && !alias.equals(previousCode)) {
+            validateAlias(alias);
+            ensureAvailable(alias);
+            link.changeAlias(alias);
         }
-        link.recordClick();
+        if (!Objects.equals(request.expiresAt(), link.getExpiresAt())) {
+            validateExpiry(request.expiresAt(), now);
+        }
+        boolean active = request.active() == null ? link.isActive() : request.active();
+        link.update(url, trimToNull(request.title()), request.expiresAt(), active, now);
+        try {
+            repository.saveAndFlush(link);
+        } catch (DataIntegrityViolationException e) {
+            throw ApiException.conflict("The alias \"" + link.getCode() + "\" is already taken.");
+        }
+        cache.evict(previousCode);
+        cache.evict(link.getCode());
         return link;
     }
 
-    public ShortLink stats(String code) {
-        return repository.findByCode(code)
-                .orElseThrow(() -> new LinkNotFoundException("Short link not found"));
+    @Transactional
+    public void delete(Long ownerId, Long id) {
+        ShortLink link = getOwned(ownerId, id);
+        repository.delete(link);
+        cache.evict(link.getCode());
     }
 
-    private String nextCode() {
-        String code;
-        do {
-            StringBuilder builder = new StringBuilder(7);
-            for (int i = 0; i < 7; i++) builder.append(CHARS.charAt(random.nextInt(CHARS.length())));
-            code = builder.toString();
-        } while (repository.existsByCode(code));
-        return code;
+    private String uniqueCode() {
+        for (int attempt = 0; attempt < MAX_GENERATION_ATTEMPTS; attempt++) {
+            String code = codeGenerator.next(GENERATED_CODE_LENGTH);
+            if (!repository.existsByCode(code)) return code;
+        }
+        throw new IllegalStateException("Could not generate a unique short code");
+    }
+
+    private void ensureAvailable(String alias) {
+        if (repository.existsByCode(alias)) {
+            throw ApiException.conflict("The alias \"" + alias + "\" is already taken.");
+        }
+    }
+
+    static void validateAlias(String alias) {
+        if (!ALIAS_PATTERN.matcher(alias).matches()) {
+            throw ApiException.badRequest("Aliases must be 3-32 characters using letters, numbers, hyphens or underscores.");
+        }
+        if (ReservedCodes.isReserved(alias)) {
+            throw ApiException.badRequest("\"" + alias + "\" is reserved. Please choose another alias.");
+        }
+    }
+
+    private static void validateExpiry(Instant expiresAt, Instant now) {
+        if (expiresAt != null && !expiresAt.isAfter(now)) {
+            throw ApiException.badRequest("The expiration date must be in the future.");
+        }
+    }
+
+    private static String trimToNull(String value) {
+        if (value == null) return null;
+        String trimmed = value.trim();
+        return trimmed.isEmpty() ? null : trimmed;
+    }
+
+    private static String escapeLike(String value) {
+        return value.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_");
     }
 }

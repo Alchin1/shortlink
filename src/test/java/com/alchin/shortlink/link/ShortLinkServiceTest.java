@@ -1,39 +1,151 @@
 package com.alchin.shortlink.link;
 
+import com.alchin.shortlink.common.ApiException;
+import com.alchin.shortlink.link.LinkDtos.CreateLinkRequest;
+import com.alchin.shortlink.link.LinkDtos.UpdateLinkRequest;
+import com.alchin.shortlink.safety.SafeBrowsingClient;
+import com.alchin.shortlink.safety.UrlSafetyService;
+import com.alchin.shortlink.support.TestProperties;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
-import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.http.HttpStatus;
 
-import java.time.LocalDateTime;
+import java.time.Clock;
+import java.time.Instant;
+import java.time.ZoneOffset;
+import java.util.Optional;
 
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.Mockito.when;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.Mockito.*;
 
 @ExtendWith(MockitoExtension.class)
 class ShortLinkServiceTest {
+    private static final Instant NOW = Instant.parse("2026-06-01T12:00:00Z");
+
     @Mock ShortLinkRepository repository;
-    @InjectMocks ShortLinkService service;
+    @Mock LinkCache cache;
+    ShortLinkService service;
+
+    @BeforeEach
+    void setUp() {
+        var props = TestProperties.defaults();
+        var safety = new UrlSafetyService(props, new SafeBrowsingClient(props));
+        service = new ShortLinkService(repository, new CodeGenerator(), safety, cache, Clock.fixed(NOW, ZoneOffset.UTC));
+    }
+
+    private void saveReturnsArgument() {
+        when(repository.saveAndFlush(any())).thenAnswer(invocation -> invocation.getArgument(0));
+    }
 
     @Test
-    void createsValidLink() {
-        when(repository.existsByCode(any())).thenReturn(false);
-        when(repository.save(any())).thenAnswer(invocation -> invocation.getArgument(0));
-        ShortLink link = service.create("https://example.com/page", null);
+    void createsAnonymousLinkWithGeneratedCode() {
+        when(repository.existsByCode(anyString())).thenReturn(false);
+        saveReturnsArgument();
+        ShortLink link = service.create(null, new CreateLinkRequest("https://example.com/page", null, "ignored", null), "localhost");
         assertEquals("https://example.com/page", link.getOriginalUrl());
-        assertEquals(7, link.getCode().length());
+        assertEquals(ShortLinkService.GENERATED_CODE_LENGTH, link.getCode().length());
+        assertTrue(link.getCode().matches("[A-Za-z0-9]+"));
+        assertNull(link.getOwnerId());
+        assertNull(link.getTitle(), "anonymous links do not keep a title");
+        assertFalse(link.isCustomAlias());
+    }
+
+    @Test
+    void retriesWhenGeneratedCodeCollides() {
+        when(repository.existsByCode(anyString())).thenReturn(true, true, false);
+        saveReturnsArgument();
+        service.create(null, new CreateLinkRequest("https://example.com", null, null, null), "localhost");
+        verify(repository, times(3)).existsByCode(anyString());
+    }
+
+    @Test
+    void createsOwnedLinkWithAliasAndTitle() {
+        when(repository.existsByCode("spring-sale")).thenReturn(false);
+        saveReturnsArgument();
+        ShortLink link = service.create(7L, new CreateLinkRequest("https://shop.example.com", "spring-sale", "  Spring sale ", NOW.plusSeconds(3600)), "localhost");
+        assertEquals("spring-sale", link.getCode());
+        assertTrue(link.isCustomAlias());
+        assertEquals("Spring sale", link.getTitle());
+        assertEquals(7L, link.getOwnerId());
     }
 
     @Test
     void rejectsInvalidUrl() {
-        assertThrows(IllegalArgumentException.class, () -> service.create("example.com", null));
+        ApiException ex = assertThrows(ApiException.class,
+                () -> service.create(null, new CreateLinkRequest("example.com", null, null, null), "localhost"));
+        assertEquals(HttpStatus.BAD_REQUEST, ex.getStatus());
     }
 
     @Test
     void rejectsPastExpiration() {
-        assertThrows(IllegalArgumentException.class,
-                () -> service.create("https://example.com", LocalDateTime.now().minusMinutes(1)));
+        ApiException ex = assertThrows(ApiException.class,
+                () -> service.create(null, new CreateLinkRequest("https://example.com", null, null, NOW.minusSeconds(60)), "localhost"));
+        assertEquals(HttpStatus.BAD_REQUEST, ex.getStatus());
+    }
+
+    @Test
+    void anonymousUsersCannotChooseAlias() {
+        ApiException ex = assertThrows(ApiException.class,
+                () -> service.create(null, new CreateLinkRequest("https://example.com", "mine", null, null), "localhost"));
+        assertEquals(HttpStatus.UNAUTHORIZED, ex.getStatus());
+    }
+
+    @Test
+    void rejectsMalformedAndReservedAliases() {
+        for (String alias : new String[]{"ab", "has space", "emoji✨", "dashboard", "API"}) {
+            ApiException ex = assertThrows(ApiException.class,
+                    () -> service.create(1L, new CreateLinkRequest("https://example.com", alias, null, null), "localhost"), alias);
+            assertEquals(HttpStatus.BAD_REQUEST, ex.getStatus(), alias);
+        }
+    }
+
+    @Test
+    void rejectsTakenAlias() {
+        when(repository.existsByCode("taken")).thenReturn(true);
+        ApiException ex = assertThrows(ApiException.class,
+                () -> service.create(1L, new CreateLinkRequest("https://example.com", "taken", null, null), "localhost"));
+        assertEquals(HttpStatus.CONFLICT, ex.getStatus());
+    }
+
+    @Test
+    void updatingSomeoneElsesLinkIsNotFound() {
+        when(repository.findByIdAndOwnerId(5L, 2L)).thenReturn(Optional.empty());
+        ApiException ex = assertThrows(ApiException.class,
+                () -> service.update(2L, 5L, new UpdateLinkRequest("https://example.com", null, null, null, true), "localhost"));
+        assertEquals(HttpStatus.NOT_FOUND, ex.getStatus());
+    }
+
+    @Test
+    void updateChangesFieldsAndEvictsOldAndNewCodes() {
+        ShortLink existing = new ShortLink("oldcode", "https://old.example.com", null, 1L, false, null, NOW.minusSeconds(60));
+        when(repository.findByIdAndOwnerId(9L, 1L)).thenReturn(Optional.of(existing));
+        when(repository.existsByCode("new-alias")).thenReturn(false);
+        saveReturnsArgument();
+
+        ShortLink updated = service.update(1L, 9L,
+                new UpdateLinkRequest("https://new.example.com", "new-alias", "Title", NOW.plusSeconds(60), false), "localhost");
+
+        assertEquals("https://new.example.com", updated.getOriginalUrl());
+        assertEquals("new-alias", updated.getCode());
+        assertFalse(updated.isActive());
+        assertEquals(LinkStatus.DISABLED, updated.statusAt(NOW));
+        verify(cache).evict("oldcode");
+        verify(cache).evict("new-alias");
+    }
+
+    @Test
+    void keepingAnAlreadyPastExpirationIsAllowedWhenEditingOtherFields() {
+        ShortLink expired = new ShortLink("abc1234", "https://old.example.com", null, 1L, false, NOW.minusSeconds(10), NOW.minusSeconds(100));
+        when(repository.findByIdAndOwnerId(3L, 1L)).thenReturn(Optional.of(expired));
+        saveReturnsArgument();
+        ShortLink updated = service.update(1L, 3L,
+                new UpdateLinkRequest("https://old.example.com", null, "Renamed", NOW.minusSeconds(10), true), "localhost");
+        assertEquals("Renamed", updated.getTitle());
+        assertEquals(LinkStatus.EXPIRED, updated.statusAt(NOW));
     }
 }

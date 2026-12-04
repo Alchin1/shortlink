@@ -1,0 +1,80 @@
+package com.alchin.shortlink.auth;
+
+import com.alchin.shortlink.auth.AuthDtos.*;
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.tags.Tag;
+import jakarta.servlet.http.HttpServletResponse;
+import jakarta.validation.Valid;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.ResponseEntity;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.web.bind.annotation.*;
+
+@RestController
+@RequestMapping("/api/auth")
+@Tag(name = "Authentication")
+public class AuthController {
+    private final AuthService auth;
+    private final TokenService tokens;
+    private final AuthCookies cookies;
+
+    public AuthController(AuthService auth, TokenService tokens, AuthCookies cookies) {
+        this.auth = auth;
+        this.tokens = tokens;
+        this.cookies = cookies;
+    }
+
+    @PostMapping("/register")
+    @Operation(summary = "Create an account and start a cookie session")
+    public ResponseEntity<UserResponse> register(@Valid @RequestBody RegisterRequest request, HttpServletResponse response) {
+        User user = auth.register(request);
+        return withSession(HttpStatus.CREATED, user, response);
+    }
+
+    @PostMapping("/login")
+    @Operation(summary = "Sign in and start a cookie session")
+    public ResponseEntity<UserResponse> login(@Valid @RequestBody LoginRequest request, HttpServletResponse response) {
+        User user = auth.authenticate(request.email(), request.password());
+        return withSession(HttpStatus.OK, user, response);
+    }
+
+    @PostMapping("/token")
+    @Operation(summary = "Exchange credentials for a bearer token (for API clients)")
+    public TokenResponse token(@Valid @RequestBody LoginRequest request) {
+        User user = auth.authenticate(request.email(), request.password());
+        return new TokenResponse(tokens.issue(user), "Bearer", tokens.ttl().toSeconds());
+    }
+
+    @PostMapping("/logout")
+    @Operation(summary = "End the cookie session")
+    public ResponseEntity<Void> logout(HttpServletResponse response) {
+        response.addHeader(HttpHeaders.SET_COOKIE, cookies.cleared());
+        return ResponseEntity.noContent().build();
+    }
+
+    @GetMapping("/me")
+    @Operation(summary = "Get the signed-in user")
+    public UserResponse me(@AuthenticationPrincipal AuthUser principal) {
+        return UserResponse.from(auth.currentUser(principal));
+    }
+
+    @DeleteMapping("/me")
+    @Operation(summary = "Permanently delete the account, its links and their analytics")
+    public ResponseEntity<Void> deleteAccount(@AuthenticationPrincipal AuthUser principal,
+                                              @Valid @RequestBody DeleteAccountRequest request,
+                                              HttpServletResponse response) {
+        auth.deleteAccount(principal, request.password());
+        response.addHeader(HttpHeaders.SET_COOKIE, cookies.cleared());
+        return ResponseEntity.noContent().build();
+    }
+
+    /**
+     * Appends (rather than sets) the session cookie: setting Set-Cookie through ResponseEntity would
+     * replace the XSRF-TOKEN cookie Spring Security has already added to this response.
+     */
+    private ResponseEntity<UserResponse> withSession(HttpStatus status, User user, HttpServletResponse response) {
+        response.addHeader(HttpHeaders.SET_COOKIE, cookies.session(tokens.issue(user), tokens.ttl()));
+        return ResponseEntity.status(status).body(UserResponse.from(user));
+    }
+}
