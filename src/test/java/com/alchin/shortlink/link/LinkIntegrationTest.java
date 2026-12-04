@@ -201,6 +201,8 @@ class LinkIntegrationTest extends IntegrationTestBase {
     void responsesCarrySecurityHeaders() {
         Browser.Response response = browser().get("/api/auth/me");
         assertNotNull(response.header("Content-Security-Policy"));
+        assertTrue(response.header("Permissions-Policy").contains("camera=()"));
+        assertEquals("same-origin", response.header("Cross-Origin-Opener-Policy"));
         assertEquals("nosniff", response.header("X-Content-Type-Options"));
         assertEquals("DENY", response.header("X-Frame-Options"));
     }
