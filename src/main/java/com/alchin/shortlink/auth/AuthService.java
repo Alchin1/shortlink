@@ -17,10 +17,13 @@ public class AuthService {
     private final PasswordEncoder passwordEncoder;
     private final Clock clock;
     private final SessionVersions sessionVersions;
+    private final LoginThrottle throttle;
     /** Compared against when the email is unknown so both failure paths take similar time. */
     private final String dummyHash;
 
-    public AuthService(UserRepository users, PasswordEncoder passwordEncoder, Clock clock, SessionVersions sessionVersions) {
+    public AuthService(UserRepository users, PasswordEncoder passwordEncoder, Clock clock, SessionVersions sessionVersions,
+                       LoginThrottle throttle) {
+        this.throttle = throttle;
         this.sessionVersions = sessionVersions;
         this.users = users;
         this.passwordEncoder = passwordEncoder;
@@ -44,14 +47,19 @@ public class AuthService {
 
     @Transactional(readOnly = true)
     public User authenticate(String email, String password) {
-        User user = users.findByEmail(normalizeEmail(email)).orElse(null);
+        String normalized = normalizeEmail(email);
+        throttle.checkAllowed(normalized);
+        User user = users.findByEmail(normalized).orElse(null);
         if (user == null) {
             passwordEncoder.matches(password, dummyHash);
+            throttle.recordFailure(normalized); // unknown emails are throttled too, so the lock reveals nothing
             throw ApiException.unauthorized("Invalid email or password.");
         }
         if (!passwordEncoder.matches(password, user.getPasswordHash())) {
+            throttle.recordFailure(normalized);
             throw ApiException.unauthorized("Invalid email or password.");
         }
+        throttle.recordSuccess(normalized);
         return user;
     }
 
@@ -79,6 +87,7 @@ public class AuthService {
 
     /** Stores a new password hash and invalidates all existing sessions of the user. */
     void setPassword(User user, String newPassword) {
+        throttle.recordSuccess(user.getEmail());
         user.changePassword(passwordEncoder.encode(newPassword));
         users.saveAndFlush(user);
         sessionVersions.invalidate(user.getId());

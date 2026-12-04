@@ -141,4 +141,19 @@ class AuthIntegrationTest extends IntegrationTestBase {
         assertEquals(200, config.status());
         assertTrue(config.json().get("emailEnabled").asBoolean(), "tests run with a mail transport");
     }
+
+    @Test
+    void repeatedWrongPasswordsLockTheAccountEvenAcrossAddresses() {
+        String email = uniqueEmail();
+        assertEquals(201, browser().post("/api/auth/register", json("name", "Lock", "email", email, "password", PASSWORD)).status());
+        for (int i = 0; i < 10; i++) {
+            // A fresh client each time, as an attacker rotating IPs would look to the per-IP limit.
+            assertEquals(401, browser().post("/api/auth/login", json("email", email, "password", "guess-" + i)).status());
+        }
+        Browser.Response locked = browser().post("/api/auth/login", json("email", email, "password", PASSWORD));
+        assertEquals(429, locked.status(), "even the right password is refused while locked");
+        assertEquals(429, browser().post("/api/auth/token", json("email", email.toUpperCase(), "password", PASSWORD)).status());
+        assertEquals(401, browser().post("/api/auth/login", json("email", uniqueEmail(), "password", "wrong-1")).status(),
+                "other accounts are not locked");
+    }
 }
