@@ -1,6 +1,7 @@
 import { useState, type FormEvent } from 'react';
 import { useMutation } from '@tanstack/react-query';
 import { AlertTriangle } from 'lucide-react';
+import { toast } from 'sonner';
 import { Button, Card, Field, Input } from '../components/ui';
 import { Dialog } from '../components/Dialog';
 import { ThemeToggle } from '../components/ThemeToggle';
@@ -38,6 +39,7 @@ export default function Settings() {
             </div>
           </dl>
         </section>
+        <ChangePasswordSection />
         <section className="flex flex-wrap items-center justify-between gap-4 p-6">
           <div>
             <h2 className="font-semibold text-slate-900 dark:text-white">Appearance</h2>
@@ -83,6 +85,72 @@ curl -X POST ${origin}/api/links \\
 
       <DeleteAccountDialog open={deleting} onClose={() => setDeleting(false)} />
     </div>
+  );
+}
+
+function passwordProblem(password: string): string | null {
+  if (password.length < 8) return 'Use at least 8 characters.';
+  if (!/\p{L}/u.test(password) || !/\d/.test(password)) return 'Include at least one letter and one number.';
+  return null;
+}
+
+function ChangePasswordSection() {
+  const [current, setCurrent] = useState('');
+  const [next, setNext] = useState('');
+  const [errors, setErrors] = useState<{ current?: string; next?: string; form?: string }>({});
+  const mutation = useMutation({
+    mutationFn: () => authApi.changePassword(current, next),
+    onSuccess: () => {
+      setCurrent('');
+      setNext('');
+      setErrors({});
+      toast.success('Password changed. Other devices have been signed out.');
+    },
+    onError: (error) => {
+      const message = error instanceof ApiError ? error.message : 'Something went wrong. Please try again.';
+      if (/current password/i.test(message)) setErrors({ current: message });
+      else setErrors({ next: message });
+    },
+  });
+  const submit = (event: FormEvent) => {
+    event.preventDefault();
+    const problems = { current: current ? undefined : 'Enter your current password.', next: passwordProblem(next) ?? undefined };
+    setErrors(problems);
+    if (!problems.current && !problems.next) mutation.mutate();
+  };
+  return (
+    <section className="p-6">
+      <h2 className="font-semibold text-slate-900 dark:text-white">Password</h2>
+      <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">Changing your password signs you out on all other devices and revokes API tokens.</p>
+      <form onSubmit={submit} noValidate className="mt-4 grid gap-4 sm:grid-cols-2">
+        <Field label="Current password" htmlFor="current-password" error={errors.current}>
+          <Input
+            id="current-password"
+            type="password"
+            autoComplete="current-password"
+            value={current}
+            onChange={(e) => setCurrent(e.target.value)}
+            invalid={Boolean(errors.current)}
+          />
+        </Field>
+        <Field label="New password" htmlFor="new-password" error={errors.next} hint={errors.next ? undefined : 'At least 8 characters with a letter and a number.'}>
+          <Input
+            id="new-password"
+            type="password"
+            autoComplete="new-password"
+            maxLength={72}
+            value={next}
+            onChange={(e) => setNext(e.target.value)}
+            invalid={Boolean(errors.next)}
+          />
+        </Field>
+        <div className="sm:col-span-2">
+          <Button type="submit" variant="secondary" loading={mutation.isPending}>
+            Change password
+          </Button>
+        </div>
+      </form>
+    </section>
   );
 }
 

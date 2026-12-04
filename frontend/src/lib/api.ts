@@ -108,6 +108,8 @@ export const authApi = {
   register: (name: string, email: string, password: string) =>
     request<User>('/api/auth/register', { method: 'POST', body: { name, email, password } }),
   logout: () => request<void>('/api/auth/logout', { method: 'POST' }),
+  changePassword: (currentPassword: string, newPassword: string) =>
+    request<User>('/api/auth/password', { method: 'PUT', body: { currentPassword, newPassword } }),
   deleteAccount: (password: string) => request<void>('/api/auth/me', { method: 'DELETE', body: { password } }),
 };
 
