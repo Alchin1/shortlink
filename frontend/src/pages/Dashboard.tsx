@@ -81,7 +81,7 @@ export default function Dashboard() {
                 {data.topLinks.map((link, index) => (
                   <li key={link.id}>
                     <RouterLink to={`/links/${link.id}`} className="flex items-center gap-3 py-2 text-sm hover:text-emerald-700 dark:hover:text-emerald-400">
-                      <span className="w-4 font-mono text-xs text-slate-400">{index + 1}</span>
+                      <span className="w-4 font-mono text-xs text-slate-500 dark:text-slate-400">{index + 1}</span>
                       <span className="min-w-0 flex-1 truncate font-mono">/{link.code}</span>
                       <span className="font-medium tabular-nums">{formatCompact(link.clickCount)}</span>
                     </RouterLink>
@@ -161,7 +161,7 @@ function LinksSection({ onCreate }: { onCreate: () => void }) {
     <section className="mt-10" aria-labelledby="links-heading">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <h2 id="links-heading" className="text-lg font-semibold text-slate-900 dark:text-white">
-          Your links {result && <span className="ml-1 text-sm font-normal text-slate-500">({formatNumber(result.totalItems)})</span>}
+          Your links {result && <span className="ml-1 text-sm font-normal text-slate-500 dark:text-slate-400">({formatNumber(result.totalItems)})</span>}
         </h2>
       </div>
 
@@ -263,11 +263,11 @@ function LinksSection({ onCreate }: { onCreate: () => void }) {
                 {formatNumber(result.page * result.size + 1)}–{formatNumber(result.page * result.size + result.items.length)} of {formatNumber(result.totalItems)}
               </span>
               <div className="flex gap-2">
-                <Button variant="secondary" size="sm" disabled={page === 0} onClick={() => update({ page: page - 1 })} aria-label="Previous page">
-                  <ChevronLeft className="h-4 w-4" /> Prev
+                <Button variant="secondary" size="sm" disabled={page === 0} onClick={() => update({ page: page - 1 })}>
+                  <ChevronLeft className="h-4 w-4" aria-hidden /> Previous
                 </Button>
-                <Button variant="secondary" size="sm" disabled={page + 1 >= result.totalPages} onClick={() => update({ page: page + 1 })} aria-label="Next page">
-                  Next <ChevronRight className="h-4 w-4" />
+                <Button variant="secondary" size="sm" disabled={page + 1 >= result.totalPages} onClick={() => update({ page: page + 1 })}>
+                  Next <ChevronRight className="h-4 w-4" aria-hidden />
                 </Button>
               </div>
             </div>

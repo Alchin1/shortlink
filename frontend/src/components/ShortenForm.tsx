@@ -80,7 +80,7 @@ export function ShortenForm({ user }: { user: User | null }) {
           >
             {showOptions ? 'Hide options' : 'Custom alias & expiration'}
           </button>
-          <span className="text-xs text-slate-400 dark:text-slate-500">Free · No account required</span>
+          <span className="text-xs text-slate-500 dark:text-slate-400">Free · No account required</span>
         </div>
 
         {showOptions && (
