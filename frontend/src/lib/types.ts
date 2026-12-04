@@ -21,6 +21,7 @@ export interface Link {
   expiresAt: string | null;
   clickCount: number;
   lastClickedAt: string | null;
+  passwordProtected: boolean;
 }
 
 export interface Page<T> {
@@ -75,6 +76,7 @@ export interface CreateLinkInput {
   alias?: string;
   title?: string;
   expiresAt?: string | null;
+  password?: string;
 }
 
 export interface UpdateLinkInput {
@@ -83,6 +85,9 @@ export interface UpdateLinkInput {
   title?: string;
   expiresAt: string | null;
   active: boolean;
+  /** Sets a new visitor password; omit to keep the current setting. */
+  password?: string;
+  removePassword?: boolean;
 }
 
 export type LinkSort = 'newest' | 'oldest' | 'clicks' | 'recent' | 'alias';

@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { Link as RouterLink, useSearchParams } from 'react-router';
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import { ChevronLeft, ChevronRight, Globe, Link2, MousePointerClick, Plus, Search, Sparkles, Users } from 'lucide-react';
+import { LockKeyhole } from 'lucide-react';
 import { Button, Card, ErrorNotice, Input, Select, Skeleton, StatusBadge } from '../components/ui';
 import { StatTile } from '../components/StatTile';
 import { ClicksChart } from '../components/ClicksChart';
@@ -221,6 +222,7 @@ function LinksSection({ onCreate }: { onCreate: () => void }) {
                     </td>
                     <td className="px-3 py-3">
                       <StatusBadge status={link.status} />
+                      {link.passwordProtected && <LockKeyhole className="h-3.5 w-3.5 shrink-0 text-slate-400" aria-label="Password protected" role="img" />}
                     </td>
                     <td className="px-3 py-3 text-right font-medium tabular-nums">{formatNumber(link.clickCount)}</td>
                     <td className="px-3 py-3 whitespace-nowrap text-slate-500 dark:text-slate-400" title={new Date(link.createdAt).toLocaleString()}>
@@ -242,6 +244,7 @@ function LinksSection({ onCreate }: { onCreate: () => void }) {
                   <LinkIdentity link={link} />
                   <div className="flex items-center gap-3 text-xs text-slate-500 dark:text-slate-400">
                     <StatusBadge status={link.status} />
+                    {link.passwordProtected && <LockKeyhole className="h-3.5 w-3.5 shrink-0 text-slate-400" aria-label="Password protected" role="img" />}
                     <span>
                       <span className="font-medium text-slate-900 dark:text-white">{formatNumber(link.clickCount)}</span> clicks
                     </span>

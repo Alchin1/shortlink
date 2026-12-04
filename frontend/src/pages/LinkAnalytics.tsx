@@ -1,6 +1,7 @@
 import { Link as RouterLink, useNavigate, useParams, useSearchParams } from 'react-router';
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import { ArrowLeft, CalendarClock, AppWindow, Globe, Monitor, MousePointerClick, Smartphone, Users, Clock } from 'lucide-react';
+import { LockKeyhole } from 'lucide-react';
 import { Card, ErrorNotice, Skeleton, StatusBadge } from '../components/ui';
 import { StatTile } from '../components/StatTile';
 import { ClicksChart } from '../components/ClicksChart';
@@ -65,6 +66,7 @@ export default function LinkAnalytics() {
               <div className="flex flex-wrap items-center gap-3">
                 <h1 className="truncate font-mono text-xl font-semibold text-slate-900 sm:text-2xl dark:text-white">{displayUrl(link.shortUrl)}</h1>
                 <StatusBadge status={link.status} />
+                {link.passwordProtected && <LockKeyhole className="h-3.5 w-3.5 shrink-0 text-slate-400" aria-label="Password protected" role="img" />}
               </div>
               {link.title && <p className="font-medium text-slate-700 dark:text-slate-200">{link.title}</p>}
               <a href={link.originalUrl} target="_blank" rel="noreferrer" className="block truncate text-sm text-slate-500 hover:underline dark:text-slate-400" title={link.originalUrl}>

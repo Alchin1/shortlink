@@ -19,6 +19,7 @@ const created: Link = {
   expiresAt: null,
   clickCount: 0,
   lastClickedAt: null,
+  passwordProtected: false,
 };
 
 describe('ShortenForm', () => {

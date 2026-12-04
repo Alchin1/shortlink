@@ -144,6 +144,14 @@ export const linksApi = {
     request<LinkAnalytics>(`/api/links/${id}/analytics?days=${days}&tz=${encodeURIComponent(browserTimeZone())}`),
 };
 
+export const unlockApi = {
+  unlock: (code: string, password: string, referrer?: string) =>
+    request<{ url: string }>(`/api/unlock/${encodeURIComponent(code)}`, {
+      method: 'POST',
+      body: { password, referrer: referrer || undefined },
+    }),
+};
+
 export const statsApi = {
   overview: (days: number) =>
     request<Overview>(`/api/stats/overview?days=${days}&tz=${encodeURIComponent(browserTimeZone())}`),

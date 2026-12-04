@@ -22,6 +22,8 @@ interface FormState {
   title: string;
   expiresAt: string;
   active: boolean;
+  protect: boolean;
+  password: string;
 }
 
 function initialState(link?: Link | null): FormState {
@@ -31,6 +33,8 @@ function initialState(link?: Link | null): FormState {
     title: link?.title ?? '',
     expiresAt: toDateTimeLocal(link?.expiresAt ?? null),
     active: link?.active ?? true,
+    protect: link?.passwordProtected ?? false,
+    password: '',
   };
 }
 
@@ -53,10 +57,19 @@ export function LinkFormDialog({ open, onClose, link, onSaved }: Props) {
       if (!url.ok) throw new ApiError(400, url.error, { url: url.error });
       const expiresAt = fromDateTimeLocal(state.expiresAt);
       const alias = state.alias.trim();
+      const password = state.protect && state.password ? state.password : undefined;
       if (link) {
-        return linksApi.update(link.id, { url: url.url, alias: alias || undefined, title: state.title.trim(), expiresAt, active: state.active });
+        return linksApi.update(link.id, {
+          url: url.url,
+          alias: alias || undefined,
+          title: state.title.trim(),
+          expiresAt,
+          active: state.active,
+          password,
+          removePassword: link.passwordProtected && !state.protect ? true : undefined,
+        });
       }
-      return linksApi.create({ url: url.url, alias: alias || undefined, title: state.title.trim() || undefined, expiresAt });
+      return linksApi.create({ url: url.url, alias: alias || undefined, title: state.title.trim() || undefined, expiresAt, password });
     },
     onSuccess: (saved) => {
       queryClient.invalidateQueries({ queryKey: ['links'] });
@@ -88,6 +101,9 @@ export function LinkFormDialog({ open, onClose, link, onSaved }: Props) {
     if (aliasProblem) next.alias = aliasProblem;
     const expires = fromDateTimeLocal(form.expiresAt);
     if (expires && new Date(expires) <= new Date() && expires !== link?.expiresAt) next.expiresAt = 'Choose a time in the future.';
+    const needsPassword = form.protect && !link?.passwordProtected;
+    if (needsPassword && form.password.length === 0) next.password = 'Enter a password for visitors.';
+    else if (form.protect && form.password.length > 0 && form.password.length < 4) next.password = 'Use at least 4 characters.';
     setErrors(next);
     if (Object.keys(next).length === 0) mutation.mutate(form);
   };
@@ -155,6 +171,41 @@ export function LinkFormDialog({ open, onClose, link, onSaved }: Props) {
             )}
           </div>
         </Field>
+        <div className="rounded-xl border border-slate-200 px-4 py-3 dark:border-slate-700">
+          <label className="flex cursor-pointer items-center justify-between gap-4">
+            <span>
+              <span className="block text-sm font-medium">Require a password</span>
+              <span className="block text-xs text-slate-500 dark:text-slate-400">Visitors must enter it before they are redirected.</span>
+            </span>
+            <input
+              type="checkbox"
+              className="h-5 w-5 accent-emerald-600"
+              checked={form.protect}
+              onChange={(e) => set('protect', e.target.checked)}
+            />
+          </label>
+          {form.protect && (
+            <div className="mt-3">
+              <Field
+                label={link?.passwordProtected ? 'New password' : 'Password'}
+                htmlFor="link-password"
+                optional={link?.passwordProtected}
+                error={errors.password}
+                hint={link?.passwordProtected ? 'Leave empty to keep the current password.' : 'At least 4 characters. Share it separately from the link.'}
+              >
+                <Input
+                  id="link-password"
+                  type="password"
+                  autoComplete="new-password"
+                  value={form.password}
+                  maxLength={72}
+                  onChange={(e) => set('password', e.target.value)}
+                  invalid={Boolean(errors.password)}
+                />
+              </Field>
+            </div>
+          )}
+        </div>
         {editing && (
           <label className="flex cursor-pointer items-center justify-between gap-4 rounded-xl border border-slate-200 px-4 py-3 dark:border-slate-700">
             <span>

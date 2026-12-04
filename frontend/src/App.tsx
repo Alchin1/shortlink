@@ -11,6 +11,7 @@ import NotFound from './pages/NotFound';
 const Dashboard = lazy(() => import('./pages/Dashboard'));
 const LinkAnalytics = lazy(() => import('./pages/LinkAnalytics'));
 const Settings = lazy(() => import('./pages/Settings'));
+const Unlock = lazy(() => import('./pages/Unlock'));
 const About = lazy(() => import('./pages/legal').then((m) => ({ default: m.About })));
 const Privacy = lazy(() => import('./pages/legal').then((m) => ({ default: m.Privacy })));
 const Terms = lazy(() => import('./pages/legal').then((m) => ({ default: m.Terms })));
@@ -34,6 +35,7 @@ export function AppRoutes() {
           <Route path="about" element={<About />} />
           <Route path="privacy" element={<Privacy />} />
           <Route path="terms" element={<Terms />} />
+          <Route path="unlock/:code" element={<Unlock />} />
           <Route path="dashboard" element={<RequireAuth><Dashboard /></RequireAuth>} />
           <Route path="links/:id" element={<RequireAuth><LinkAnalytics /></RequireAuth>} />
           <Route path="settings" element={<RequireAuth><Settings /></RequireAuth>} />
