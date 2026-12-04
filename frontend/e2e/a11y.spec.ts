@@ -46,3 +46,17 @@ for (const scheme of ['light', 'dark'] as const) {
     });
   });
 }
+
+test('keyboard users can skip to content and focus follows navigation', async ({ page }) => {
+  await page.goto('/');
+  await page.keyboard.press('Tab');
+  const skip = page.getByRole('link', { name: 'Skip to content' });
+  await expect(skip).toBeFocused();
+  await page.keyboard.press('Enter');
+  await expect(page.locator('main#main')).toBeFocused();
+  await expect(page).toHaveURL(/\/$/);
+
+  await page.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: 'About' }).click();
+  await expect(page.locator('main#main')).toBeFocused();
+  await expect(page.getByTestId('route-announcer')).toHaveText(/About/);
+});
