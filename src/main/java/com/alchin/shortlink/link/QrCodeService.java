@@ -5,7 +5,6 @@ import com.google.zxing.EncodeHintType;
 import com.google.zxing.WriterException;
 import com.google.zxing.common.BitMatrix;
 import com.google.zxing.qrcode.QRCodeWriter;
-import com.google.zxing.qrcode.decoder.ErrorCorrectionLevel;
 import org.springframework.stereotype.Service;
 
 import javax.imageio.ImageIO;
@@ -17,24 +16,27 @@ import java.util.Map;
 
 @Service
 public class QrCodeService {
-    private static final int DARK = 0xFF0B1220;
-    private static final int LIGHT = 0xFFFFFFFF;
-
-    private BitMatrix matrix(String content, int size) {
+    private BitMatrix matrix(String content, int size, QrStyle style) {
         try {
             return new QRCodeWriter().encode(content, BarcodeFormat.QR_CODE, size, size,
-                    Map.of(EncodeHintType.ERROR_CORRECTION, ErrorCorrectionLevel.M, EncodeHintType.MARGIN, 2));
+                    Map.of(EncodeHintType.ERROR_CORRECTION, style.errorCorrection(), EncodeHintType.MARGIN, style.margin()));
         } catch (WriterException e) {
             throw new IllegalStateException("Could not encode QR code", e);
         }
     }
 
     public byte[] png(String content, int size) {
-        BitMatrix m = matrix(content, size);
+        return png(content, size, QrStyle.DEFAULT);
+    }
+
+    public byte[] png(String content, int size, QrStyle style) {
+        BitMatrix m = matrix(content, size, style);
+        int dark = 0xFF000000 | style.foreground();
+        int light = 0xFF000000 | style.background();
         BufferedImage image = new BufferedImage(m.getWidth(), m.getHeight(), BufferedImage.TYPE_INT_RGB);
         for (int x = 0; x < m.getWidth(); x++) {
             for (int y = 0; y < m.getHeight(); y++) {
-                image.setRGB(x, y, m.get(x, y) ? DARK : LIGHT);
+                image.setRGB(x, y, m.get(x, y) ? dark : light);
             }
         }
         try (ByteArrayOutputStream out = new ByteArrayOutputStream()) {
@@ -46,7 +48,11 @@ public class QrCodeService {
     }
 
     public String svg(String content) {
-        BitMatrix m = matrix(content, 0); // size 0: one unit per module
+        return svg(content, QrStyle.DEFAULT);
+    }
+
+    public String svg(String content, QrStyle style) {
+        BitMatrix m = matrix(content, 0, style); // size 0: one unit per module
         StringBuilder path = new StringBuilder();
         for (int y = 0; y < m.getHeight(); y++) {
             for (int x = 0; x < m.getWidth(); x++) {
@@ -54,7 +60,7 @@ public class QrCodeService {
             }
         }
         return "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 " + m.getWidth() + " " + m.getHeight()
-                + "\" shape-rendering=\"crispEdges\"><rect width=\"100%\" height=\"100%\" fill=\"#ffffff\"/>"
-                + "<path fill=\"#0b1220\" d=\"" + path + "\"/></svg>";
+                + "\" shape-rendering=\"crispEdges\"><rect width=\"100%\" height=\"100%\" fill=\"" + style.backgroundHex() + "\"/>"
+                + "<path fill=\"" + style.foregroundHex() + "\" d=\"" + path + "\"/></svg>";
     }
 }

@@ -215,4 +215,15 @@ class LinkIntegrationTest extends IntegrationTestBase {
         assertTrue(paths.has("/api/auth/login"));
         assertEquals(200, browser().get("/actuator/health").status());
     }
+
+    @Test
+    void qrCodesAcceptStyleOptionsAndRejectBadOnes() {
+        long id = createLink(signedIn(), "url", "https://example.com/qr-style");
+        String code = code(id);
+        Browser.Response svg = browser().get("/api/qr/" + code + "?format=svg&fg=7c2d12&bg=fff7ed&margin=4&ecc=H");
+        assertEquals(200, svg.status());
+        assertTrue(svg.body().contains("#7c2d12") && svg.body().contains("#fff7ed"));
+        assertEquals(400, browser().get("/api/qr/" + code + "?format=svg&fg=eeeeee").status());
+        assertEquals(400, browser().get("/api/qr/" + code + "?format=svg&fg=%22%3E%3Cscript%3E").status());
+    }
 }
