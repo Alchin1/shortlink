@@ -24,6 +24,17 @@ public class CoreConfig {
      * Click events are written off the redirect path so a redirect never waits on the database.
      * The queue is bounded; under extreme load excess events are dropped rather than exhausting memory.
      */
+    @Bean(name = "mailExecutor")
+    public Executor mailExecutor() {
+        ThreadPoolTaskExecutor executor = new ThreadPoolTaskExecutor();
+        executor.setCorePoolSize(1);
+        executor.setMaxPoolSize(2);
+        executor.setQueueCapacity(500);
+        executor.setThreadNamePrefix("mail-");
+        executor.initialize();
+        return executor;
+    }
+
     @Bean(name = "clickExecutor")
     public Executor clickExecutor() {
         ThreadPoolTaskExecutor executor = new ThreadPoolTaskExecutor();

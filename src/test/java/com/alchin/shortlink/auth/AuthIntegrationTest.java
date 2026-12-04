@@ -134,4 +134,11 @@ class AuthIntegrationTest extends IntegrationTestBase {
         assertEquals(0, jdbc.queryForObject("select count(*) from link_clicks where link_id = ?", Long.class, linkId));
         assertEquals(401, browser.get("/api/auth/me").status());
     }
+
+    @Test
+    void exposesPublicFeatureFlags() {
+        Browser.Response config = browser().get("/api/config");
+        assertEquals(200, config.status());
+        assertTrue(config.json().get("emailEnabled").asBoolean(), "tests run with a mail transport");
+    }
 }

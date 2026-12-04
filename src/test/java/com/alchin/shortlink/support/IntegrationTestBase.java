@@ -2,6 +2,10 @@ package com.alchin.shortlink.support;
 
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.test.context.TestConfiguration;
+import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Import;
+import org.springframework.context.annotation.Primary;
 import org.springframework.core.env.Environment;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.DynamicPropertyRegistry;
@@ -20,7 +24,20 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
         "app.rate-limit.enabled=false",
         "app.base-url="
 })
+@Import(IntegrationTestBase.MailCapture.class)
 public abstract class IntegrationTestBase {
+    @TestConfiguration
+    static class MailCapture {
+        @Bean
+        @Primary
+        RecordingMailTransport recordingMailTransport() {
+            return new RecordingMailTransport();
+        }
+    }
+
+    @Autowired
+    protected RecordingMailTransport mail;
+
     protected static final String PASSWORD = "correct-horse-42";
 
     static final PostgreSQLContainer POSTGRES = new PostgreSQLContainer("postgres:16-alpine");
