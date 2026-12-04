@@ -88,7 +88,7 @@ public class SecurityConfig {
                         .frameOptions(f -> f.deny()))
                 .authorizeHttpRequests(auth -> auth
                         .requestMatchers(HttpMethod.POST, "/api/links").permitAll()
-                        .requestMatchers("/api/links", "/api/links/**", "/api/stats/**", "/api/auth/me", "/api/auth/password").authenticated()
+                        .requestMatchers("/api/links", "/api/links/**", "/api/stats/**", "/api/auth/me", "/api/auth/password", "/api/auth/verify-email/send").authenticated()
                         .anyRequest().permitAll());
         return http.build();
     }

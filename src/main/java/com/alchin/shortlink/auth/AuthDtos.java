@@ -31,11 +31,13 @@ public final class AuthDtos {
             @NotBlank(message = "The reset link is incomplete.") @Size(max = 100) String token,
             @NotBlank(message = "Please choose a new password.") @Size(min = 8, max = 72, message = "Password must be 8 to 72 characters.") String password) {}
 
+    public record VerifyEmailRequest(@NotBlank(message = "The verification link is incomplete.") @Size(max = 100) String token) {}
+
     public record DeleteAccountRequest(@NotBlank(message = "Please confirm with your password.") String password) {}
 
-    public record UserResponse(Long id, String name, String email, Instant createdAt) {
+    public record UserResponse(Long id, String name, String email, Instant createdAt, boolean emailVerified) {
         static UserResponse from(User user) {
-            return new UserResponse(user.getId(), user.getName(), user.getEmail(), user.getCreatedAt());
+            return new UserResponse(user.getId(), user.getName(), user.getEmail(), user.getCreatedAt(), user.isEmailVerified());
         }
     }
 

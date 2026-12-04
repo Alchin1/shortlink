@@ -27,11 +27,20 @@ public class RecordingMailTransport implements MailTransport {
         return sent.stream().filter(m -> m.to().equalsIgnoreCase(to)).toList();
     }
 
+    public List<MailMessage> sentTo(String to, String subject) {
+        return sentTo(to).stream().filter(m -> m.subject().equals(subject)).toList();
+    }
+
     /** Waits for the asynchronous mailer to deliver a message to the address. */
     public Optional<MailMessage> awaitLatest(String to) {
+        return awaitLatest(to, null);
+    }
+
+    /** Waits for a message to the address with the given subject (any subject when null). */
+    public Optional<MailMessage> awaitLatest(String to, String subject) {
         Instant deadline = Instant.now().plus(Duration.ofSeconds(5));
         while (Instant.now().isBefore(deadline)) {
-            List<MailMessage> messages = sentTo(to);
+            List<MailMessage> messages = subject == null ? sentTo(to) : sentTo(to, subject);
             if (!messages.isEmpty()) return Optional.of(messages.getLast());
             try {
                 Thread.sleep(25);

@@ -21,9 +21,11 @@ public class AuthController {
     private final AuthCookies cookies;
     private final PasswordResetService passwordReset;
     private final PublicUrls urls;
+    private final EmailVerificationService verification;
 
     public AuthController(AuthService auth, TokenService tokens, AuthCookies cookies, PasswordResetService passwordReset,
-                          PublicUrls urls) {
+                          PublicUrls urls, EmailVerificationService verification) {
+        this.verification = verification;
         this.passwordReset = passwordReset;
         this.urls = urls;
         this.auth = auth;
@@ -35,6 +37,7 @@ public class AuthController {
     @Operation(summary = "Create an account and start a cookie session")
     public ResponseEntity<UserResponse> register(@Valid @RequestBody RegisterRequest request, HttpServletResponse response) {
         User user = auth.register(request);
+        verification.sendAfterRegistration(user, urls.base());
         return withSession(HttpStatus.CREATED, user, response);
     }
 
@@ -73,6 +76,19 @@ public class AuthController {
                                                        HttpServletResponse response) {
         User user = auth.changePassword(principal, request.currentPassword(), request.newPassword());
         return withSession(HttpStatus.OK, user, response);
+    }
+
+    @PostMapping("/verify-email/send")
+    @Operation(summary = "Send (again) the email address verification link")
+    public ResponseEntity<Void> resendVerification(@AuthenticationPrincipal AuthUser principal) {
+        verification.resend(principal, urls.base());
+        return ResponseEntity.accepted().build();
+    }
+
+    @PostMapping("/verify-email")
+    @Operation(summary = "Confirm the email address with the token from the verification email")
+    public UserResponse verifyEmail(@Valid @RequestBody VerifyEmailRequest request) {
+        return UserResponse.from(verification.verify(request.token()));
     }
 
     @PostMapping("/forgot-password")

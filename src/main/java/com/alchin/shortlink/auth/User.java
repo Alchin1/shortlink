@@ -26,6 +26,9 @@ public class User {
     @Column(name = "session_version", nullable = false)
     private int sessionVersion;
 
+    @Column(name = "email_verified_at")
+    private Instant emailVerifiedAt;
+
     protected User() {}
 
     public User(String email, String name, String passwordHash, Instant createdAt) {
@@ -41,6 +44,12 @@ public class User {
         this.sessionVersion++;
     }
 
+    public void markEmailVerified(Instant now) {
+        if (emailVerifiedAt == null) emailVerifiedAt = now;
+    }
+
+    public boolean isEmailVerified() { return emailVerifiedAt != null; }
+    public Instant getEmailVerifiedAt() { return emailVerifiedAt; }
     public Long getId() { return id; }
     public int getSessionVersion() { return sessionVersion; }
     public String getEmail() { return email; }

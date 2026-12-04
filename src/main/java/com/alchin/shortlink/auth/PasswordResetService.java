@@ -20,8 +20,10 @@ public class PasswordResetService {
     private final AuthTokens tokens;
     private final AuthService auth;
     private final Mailer mailer;
+    private final java.time.Clock clock;
 
-    public PasswordResetService(UserRepository users, AuthTokens tokens, AuthService auth, Mailer mailer) {
+    public PasswordResetService(UserRepository users, AuthTokens tokens, AuthService auth, Mailer mailer, java.time.Clock clock) {
+        this.clock = clock;
         this.users = users;
         this.tokens = tokens;
         this.auth = auth;
@@ -51,6 +53,7 @@ public class PasswordResetService {
                 .orElseThrow(() -> ApiException.badRequest("This reset link is invalid or has expired. Please request a new one."));
         User user = users.findById(userId)
                 .orElseThrow(() -> ApiException.badRequest("This reset link is invalid or has expired. Please request a new one."));
+        user.markEmailVerified(clock.instant()); // the link proves the user controls the inbox
         auth.setPassword(user, newPassword);
     }
 

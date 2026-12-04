@@ -12,6 +12,7 @@ import static com.alchin.shortlink.support.Browser.json;
 import static org.junit.jupiter.api.Assertions.*;
 
 class PasswordResetIntegrationTest extends IntegrationTestBase {
+    private static final String SUBJECT = "Reset your Shortlink password";
     private static final Pattern TOKEN = Pattern.compile("/reset-password\\?token=([A-Za-z0-9_-]+)");
 
     private String register(String email) {
@@ -32,7 +33,7 @@ class PasswordResetIntegrationTest extends IntegrationTestBase {
         assertEquals(200, session.post("/api/auth/login", json("email", email, "password", PASSWORD)).status());
 
         assertEquals(202, browser().post("/api/auth/forgot-password", json("email", email.toUpperCase())).status());
-        MailMessage message = mail.awaitLatest(email).orElseThrow();
+        MailMessage message = mail.awaitLatest(email, SUBJECT).orElseThrow();
         assertEquals("Reset your Shortlink password", message.subject());
         assertTrue(message.html().contains("Reset password"));
         String token = tokenFrom(message);
@@ -55,20 +56,20 @@ class PasswordResetIntegrationTest extends IntegrationTestBase {
     void unknownEmailsGetTheSameResponseAndNoMail() {
         String email = "nobody-" + System.nanoTime() + "@example.com";
         assertEquals(202, browser().post("/api/auth/forgot-password", json("email", email)).status());
-        assertTrue(mail.awaitLatest(email).isEmpty());
+        assertTrue(mail.awaitLatest(email, SUBJECT).isEmpty());
     }
 
     @Test
     void repeatedRequestsAreThrottledAndOnlyTheLatestTokenWorks() {
         String email = register(uniqueEmail());
         assertEquals(202, browser().post("/api/auth/forgot-password", json("email", email)).status());
-        String first = tokenFrom(mail.awaitLatest(email).orElseThrow());
+        String first = tokenFrom(mail.awaitLatest(email, SUBJECT).orElseThrow());
         assertEquals(202, browser().post("/api/auth/forgot-password", json("email", email)).status());
-        assertEquals(1, mail.sentTo(email).size(), "a second email within a minute is not sent");
+        assertEquals(1, mail.sentTo(email, SUBJECT).size(), "a second email within a minute is not sent");
 
         jdbc.update("update auth_tokens set created_at = created_at - interval '2 minutes' where token_hash = ?", AuthTokens.hash(first));
         assertEquals(202, browser().post("/api/auth/forgot-password", json("email", email)).status());
-        String second = tokenFrom(mail.awaitLatest(email).filter(m -> !m.text().contains(first)).orElseThrow());
+        String second = tokenFrom(mail.awaitLatest(email, SUBJECT).filter(m -> !m.text().contains(first)).orElseThrow());
         assertEquals(400, browser().post("/api/auth/reset-password", json("token", first, "password", "replaced-99")).status());
         assertEquals(204, browser().post("/api/auth/reset-password", json("token", second, "password", "replaced-99")).status());
     }
@@ -77,7 +78,7 @@ class PasswordResetIntegrationTest extends IntegrationTestBase {
     void expiredAndBogusTokensAreRejected() {
         String email = register(uniqueEmail());
         browser().post("/api/auth/forgot-password", json("email", email));
-        String token = tokenFrom(mail.awaitLatest(email).orElseThrow());
+        String token = tokenFrom(mail.awaitLatest(email, SUBJECT).orElseThrow());
         jdbc.update("update auth_tokens set expires_at = now() - interval '1 second' where token_hash = ?", AuthTokens.hash(token));
         assertEquals(400, browser().post("/api/auth/reset-password", json("token", token, "password", "too-late-123")).status());
         assertEquals(400, browser().post("/api/auth/reset-password", json("token", "made-up-token", "password", "too-late-123")).status());
