@@ -6,7 +6,7 @@ Shortlink turns long URLs into short, shareable links, then shows you how they p
 
 [![CI](https://github.com/Alchin1/shortlink/actions/workflows/ci.yml/badge.svg)](https://github.com/Alchin1/shortlink/actions/workflows/ci.yml)
 
-**Live demo:** _deployment in progress; the link will be added here._
+**Live demo:** **<https://shortlink-vxg8.onrender.com>** (free tier: the first request after a period of inactivity can take up to a minute while the service wakes up)
 
 <p align="center">
   <img src="docs/screenshots/landing-light.png" alt="Shortlink landing page with a freshly shortened link and its QR code" width="900">
@@ -211,7 +211,7 @@ GitHub Actions runs the frontend tests and build, the backend suite, the Playwri
 
 ## Deployment
 
-Shortlink runs as one container plus PostgreSQL. The free-tier setup used for the demo:
+Shortlink runs as one container plus PostgreSQL. The [live demo](https://shortlink-vxg8.onrender.com) uses this free-tier setup:
 
 1. **Database:** create a free PostgreSQL project on [Neon](https://neon.tech) and note the host, database, user and password.
 2. **App:** on [Render](https://render.com), create a **Blueprint** from this repository (`render.yaml` defines a free Docker web service with a health check and a generated `JWT_SECRET`).
