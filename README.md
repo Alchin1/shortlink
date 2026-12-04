@@ -33,24 +33,32 @@ Shortlink turns long URLs into short, shareable links, then shows you how they p
 - **Edit** destination, alias, title and expiration after sharing; changes apply on the next click
 - **Pause/resume** links, set **expiration dates**, **delete** links with their history
 - One-click **copy to clipboard**
+- **Password-protected links**: visitors enter a password on an unlock page before being redirected (stored as a BCrypt hash)
 
 **QR codes**
-- Generated server-side for every link; preview in the app and download as **PNG** (print) or **SVG** (vector)
+- Generated server-side for every link; preview in the app and download as **PNG** (512–2048 px) or **SVG** (vector)
+- **Customizable**: color presets or any code/background colors, quiet-zone margin and error-correction level, with contrast checks so codes stay scannable
 
 **Analytics**
 - Daily **clicks** and **unique visitors** (bar + line chart with a table view), selectable 7 / 30 / 90-day ranges in your time zone
 - Top **referrers**, **devices**, **browsers** and **operating systems**; account-wide overview and top links
+- **CSV export** per link: daily summary or one row per click, protected against spreadsheet formula injection
 - **Privacy-friendly:** no IP addresses or visitor cookies are stored; unique visitors use a keyed hash that rotates daily; bots and link-preview crawlers are excluded
 
 **Security and abuse prevention**
 - Accounts with **BCrypt** password hashing and signed **JWT sessions in HttpOnly, SameSite cookies**, plus **CSRF protection**; **bearer tokens** for API clients
+- **Email verification** and **password reset** by email (single-use, hashed, expiring tokens; no account enumeration), via any SMTP provider
+- **Password changes and resets sign out every other session** and revoke API tokens (versioned sessions)
+- **Per-account sign-in throttling** on top of per-IP rate limits, against distributed password guessing
 - **URL safety checks:** rejects non-HTTP schemes (`javascript:`, `data:`), credentials in URLs, localhost/private/link-local addresses, links back to Shortlink (redirect loops), other URL shorteners (chained obfuscation), a configurable domain blocklist, and optionally URLs flagged by **Google Safe Browsing**
 - **Rate limiting** (token buckets) for sign-in, link creation, redirects and the API, with `429` + `Retry-After`
-- Strict **Content-Security-Policy**, `X-Frame-Options: DENY`, `nosniff` and referrer policy; per-user data isolation
+- Strict **Content-Security-Policy**, `Permissions-Policy`, `Cross-Origin-Opener-Policy`, `X-Frame-Options: DENY`, `nosniff`, HSTS and referrer policy; per-user data isolation
+- **CodeQL** code scanning, **Dependabot** updates and an `npm audit` gate in CI
 
 **Experience**
 - Responsive design for desktop, tablet and mobile; **light/dark/system** themes
-- Accessible components (native dialogs, labelled controls, keyboard focus styles, table alternative for charts, reduced-motion support)
+- **Accessible**: automated WCAG 2.2 AA checks (axe-core) on every page in light and dark mode, skip link, focus management and screen-reader announcements on navigation, native dialogs, labelled controls, a table alternative for charts and reduced-motion support
+- **SEO and sharing**: server-rendered titles, descriptions, canonical URLs, Open Graph/Twitter cards with a preview image, structured data, `robots.txt`, `sitemap.xml` and a web app manifest
 - Landing, sign-in, registration, dashboard, analytics, settings (with account deletion), About, Privacy Policy and Terms pages
 - Interactive **OpenAPI / Swagger** documentation at `/api/docs`
 
@@ -118,6 +126,11 @@ Full interactive documentation is served at **`/api/docs`** (OpenAPI JSON at `/a
 | `POST` | `/api/auth/token` | none | Exchange credentials for a bearer token |
 | `POST` | `/api/auth/logout` | none | End the cookie session |
 | `GET` | `/api/auth/me` | user | Current user |
+| `PUT` | `/api/auth/password` | user | Change password (signs out other sessions) |
+| `POST` | `/api/auth/forgot-password` | none | Email a password reset link (always `202`) |
+| `POST` | `/api/auth/reset-password` | none | Set a new password with the emailed token |
+| `POST` | `/api/auth/verify-email` | none | Confirm the email address with the emailed token |
+| `POST` | `/api/auth/verify-email/send` | user | Re-send the verification email |
 | `DELETE` | `/api/auth/me` | user | Delete account, links and analytics (password required) |
 | `POST` | `/api/links` | optional | Shorten a URL (`alias` and `title` require an account) |
 | `GET` | `/api/links?q=&status=&sort=&page=&size=` | user | List, search, filter and sort your links |
@@ -125,9 +138,12 @@ Full interactive documentation is served at **`/api/docs`** (OpenAPI JSON at `/a
 | `PUT` | `/api/links/{id}` | user | Update destination, alias, title, expiration, enabled state |
 | `DELETE` | `/api/links/{id}` | user | Delete a link and its clicks |
 | `GET` | `/api/links/{id}/analytics?days=30&tz=Europe/Berlin` | user | Per-link analytics |
+| `GET` | `/api/links/{id}/analytics.csv?days=30&tz=UTC&dataset=daily\|clicks` | user | Analytics as CSV |
 | `GET` | `/api/stats/overview?days=30&tz=UTC` | user | Account-wide analytics |
-| `GET` | `/api/qr/{code}?format=png\|svg&size=512&download=true` | none | QR code image |
-| `GET` | `/{code}` | none | Redirect (`302`), or `404` / `410` |
+| `GET` | `/api/qr/{code}?format=png\|svg&size=512&fg=0b1220&bg=ffffff&margin=2&ecc=M` | none | QR code image (optionally styled) |
+| `POST` | `/api/unlock/{code}` | none | Check a protected link's password and get its destination |
+| `GET` | `/api/config` | none | Features enabled on this server (e.g. email) |
+| `GET` | `/{code}` | none | Redirect (`302`), unlock page for protected links, or `404` / `410` |
 | `GET` | `/actuator/health` | none | Health check |
 
 Errors share one JSON shape: `{"status":400,"error":"Bad Request","message":"…","timestamp":"…","errors":{"field":"…"}}`.
@@ -189,23 +205,29 @@ To build the single production jar: `cd frontend && npm run build && cd .. && mv
 | `JWT_TTL` | `7d` | Session lifetime |
 | `SAFE_BROWSING_API_KEY` | empty | Enables Google Safe Browsing checks |
 | `BLOCKED_DOMAINS` | empty | Extra comma-separated blocked domains |
+| `MAIL_HOST` / `MAIL_PORT` | empty / `587` | SMTP server; enables email verification and password reset |
+| `MAIL_USERNAME` / `MAIL_PASSWORD` | empty | SMTP credentials |
+| `MAIL_FROM` | `MAIL_USERNAME` | Sender address |
 | `RATE_LIMIT_ENABLED` | `true` | Toggle rate limiting |
 | `DB_POOL_SIZE` | `5` | Hikari pool size |
 | `PORT` | `8080` | HTTP port |
 
 Secrets are only read from the environment; `.env` files are git-ignored.
 
+**Email (free options).** Any SMTP provider works. For example, [Brevo](https://www.brevo.com/)'s free plan (300 emails/day; `MAIL_HOST=smtp-relay.brevo.com`) or a Gmail account with an [app password](https://support.google.com/accounts/answer/185833) (`MAIL_HOST=smtp.gmail.com`). Without `MAIL_HOST`, Shortlink runs normally and simply hides the email-based features.
+
 ## Testing
 
 ```bash
-mvn verify                         # 108 backend tests: unit + integration (Testcontainers starts PostgreSQL)
-cd frontend && npm test            # 28 Vitest unit/component tests
-cd frontend && npx playwright test # 10 end-to-end browser tests against a running app on :8080
+mvn verify                         # 156 backend tests: unit + integration (Testcontainers starts PostgreSQL)
+cd frontend && npm test            # 41 Vitest unit/component tests
+cd frontend && npx playwright test # 18 end-to-end browser tests (incl. accessibility audits) against the app on :8080
 ```
 
 - **Backend unit tests:** link service rules (aliases, reserved words, expiry, collisions, ownership), URL safety (30+ malicious/invalid cases), user-agent parsing, visitor hashing, JWT validation, rate limiting, analytics ranges and time zones.
 - **Backend integration tests** (real HTTP + PostgreSQL): registration/login, HttpOnly cookies, CSRF enforcement, bearer tokens, account deletion cascade, shortening and redirects, 404/410 handling, editing with cache invalidation, cross-user isolation, search/filter/sort/pagination, QR output, security headers, OpenAPI, and analytics correctness (bot exclusion, unique visitors, referrers, devices, time zones).
-- **End-to-end tests** (Chromium, desktop + mobile): anonymous shortening with clipboard and QR download, unsafe URL feedback, full link lifecycle with real clicks, editing, pausing and deleting, list search/filter/sort, sign-out/sign-in, account deletion, theme persistence, navigation, API docs and mobile menu.
+- **Security-focused tests:** session revocation after password changes, single-use and expiring email tokens, account-enumeration-safe responses, per-account lockout, password-protected links, CSV formula injection, QR color injection, cross-user access to every owner-only endpoint, and security headers.
+- **End-to-end tests** (Chromium, desktop + mobile), including axe-core WCAG 2.2 AA audits of every page in light and dark mode: anonymous shortening with clipboard and QR download, unsafe URL feedback, full link lifecycle with real clicks, editing, pausing and deleting, list search/filter/sort, sign-out/sign-in, account deletion, theme persistence, navigation, API docs, mobile menu, password-protected links, CSV downloads, password changes that sign out other browsers, and keyboard navigation.
 
 GitHub Actions runs the frontend tests and build, the backend suite, the Playwright suite against the packaged jar with PostgreSQL, and a Docker image build on every push and pull request.
 
@@ -223,7 +245,8 @@ Flyway creates the schema on first start. Render's free tier sleeps after inacti
 
 - Rate limits and the redirect cache are per instance (in memory). Horizontal scaling would move them to Redis or PostgreSQL-backed Bucket4j.
 - Country-level analytics would need a GeoIP database or a CDN that supplies a country header.
-- No email verification or password reset yet (it would need an email provider).
+- Email verification and password reset need an SMTP provider; the live demo does not configure one, so those features are hidden there.
+- Login throttling, like the rate limits, is kept in memory per instance.
 - Custom domains per user are not supported.
 
 ---
