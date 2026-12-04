@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { RouteAnnouncer } from './RouteAnnouncer';
+import { applyPageMeta } from '../lib/pageMeta';
 import { Link, NavLink, Outlet, useLocation } from 'react-router';
 import { LayoutDashboard, LogOut, Menu, Settings, X } from 'lucide-react';
 import { toast } from 'sonner';
@@ -235,6 +236,7 @@ function FooterColumn({ title, links }: { title: string; links: { to?: string; h
 
 export function Layout() {
   const location = useLocation();
+  useEffect(() => applyPageMeta(location.pathname), [location.pathname]);
   useEffect(() => {
     if (location.hash) {
       document.getElementById(location.hash.slice(1))?.scrollIntoView({ behavior: 'smooth' });
