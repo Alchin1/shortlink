@@ -9,7 +9,7 @@ COPY frontend/ ./
 RUN npm run build
 
 # 2) Build the Spring Boot jar (the frontend is packaged as static content)
-FROM maven:3.9-eclipse-temurin-21 AS backend
+FROM maven:3.10.0-eclipse-temurin-27 AS backend
 WORKDIR /app
 COPY pom.xml .
 RUN mvn -q -B dependency:go-offline
