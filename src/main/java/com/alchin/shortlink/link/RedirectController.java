@@ -50,6 +50,17 @@ public class RedirectController {
         if (link == null) return unavailable(request, HttpStatus.NOT_FOUND, "Short link not found.");
         if (!link.isAvailableAt(now)) return unavailable(request, HttpStatus.GONE, "This short link has expired or been disabled.");
 
+        if (link.passwordProtected()) {
+            String accept = request.getHeader(HttpHeaders.ACCEPT);
+            if (accept != null && accept.contains("text/html")) {
+                // The app's unlock page asks for the password and then completes the redirect.
+                return ResponseEntity.status(HttpStatus.FOUND).location(URI.create("/unlock/" + link.code()))
+                        .cacheControl(CacheControl.noStore()).header("X-Robots-Tag", "noindex").build();
+            }
+            return ResponseEntity.status(HttpStatus.UNAUTHORIZED).cacheControl(CacheControl.noStore()).body(Map.of(
+                    "status", 401, "error", "Unauthorized", "message", "This link is password protected.",
+                    "passwordRequired", true, "timestamp", now.toString()));
+        }
         if ("GET".equals(request.getMethod())) {
             clickEvents.from(link.id(), request, now).ifPresent(clickRecorder::record);
         }

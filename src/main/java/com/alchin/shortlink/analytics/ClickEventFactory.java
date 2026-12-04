@@ -27,11 +27,16 @@ public class ClickEventFactory {
 
     /** Builds a click event, or returns empty for bots, crawlers and link-preview fetchers. */
     public Optional<ClickEvent> from(Long linkId, HttpServletRequest request, Instant now) {
+        return from(linkId, request, now, request.getHeader(HttpHeaders.REFERER));
+    }
+
+    /** Variant with an explicit referrer, used when the click is completed from Shortlink's own unlock page. */
+    public Optional<ClickEvent> from(Long linkId, HttpServletRequest request, Instant now, String referer) {
         String userAgent = request.getHeader(HttpHeaders.USER_AGENT);
         UserAgentParser.Info ua = UserAgentParser.parse(userAgent);
         if (ua.bot()) return Optional.empty();
         String visitor = visitorHash(request.getRemoteAddr(), userAgent, LocalDate.ofInstant(now, ZoneOffset.UTC));
-        return Optional.of(new ClickEvent(linkId, now, referrerHost(request.getHeader(HttpHeaders.REFERER)),
+        return Optional.of(new ClickEvent(linkId, now, referrerHost(referer),
                 ua.browser(), ua.os(), ua.device(), visitor));
     }
 

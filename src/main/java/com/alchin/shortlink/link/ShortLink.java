@@ -45,6 +45,10 @@ public class ShortLink {
     @Column(name = "last_clicked_at", insertable = false, updatable = false)
     private Instant lastClickedAt;
 
+    /** BCrypt hash of the visitor password, or null for a public link. */
+    @Column(name = "password_hash", length = 100)
+    private String passwordHash;
+
     protected ShortLink() {}
 
     public ShortLink(String code, String originalUrl, String title, Long ownerId, boolean customAlias,
@@ -65,6 +69,14 @@ public class ShortLink {
         this.expiresAt = expiresAt;
         this.active = active;
         this.updatedAt = now;
+    }
+
+    public void protectWith(String passwordHash) {
+        this.passwordHash = passwordHash;
+    }
+
+    public boolean isPasswordProtected() {
+        return passwordHash != null;
     }
 
     public void changeAlias(String alias) {
@@ -94,4 +106,5 @@ public class ShortLink {
     public Instant getExpiresAt() { return expiresAt; }
     public long getClickCount() { return clickCount; }
     public Instant getLastClickedAt() { return lastClickedAt; }
+    public String getPasswordHash() { return passwordHash; }
 }

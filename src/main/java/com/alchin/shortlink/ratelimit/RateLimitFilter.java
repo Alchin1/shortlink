@@ -74,6 +74,10 @@ public class RateLimitFilter extends OncePerRequestFilter {
         if ("POST".equals(method) && AUTH_PATH.matcher(path).matches()) {
             return new Rule("auth:" + ip, limits.authPerMinute(), Duration.ofMinutes(1));
         }
+        if ("POST".equals(method) && path.startsWith("/api/unlock/")) {
+            // Password guesses for protected links share the strict sign-in budget.
+            return new Rule("unlock:" + ip, limits.authPerMinute(), Duration.ofMinutes(1));
+        }
         if ("POST".equals(method) && "/api/links".equals(path)) {
             Long userId = currentUserId();
             return userId != null

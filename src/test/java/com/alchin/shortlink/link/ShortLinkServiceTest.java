@@ -35,7 +35,8 @@ class ShortLinkServiceTest {
     void setUp() {
         var props = TestProperties.defaults();
         var safety = new UrlSafetyService(props, new SafeBrowsingClient(props));
-        service = new ShortLinkService(repository, new CodeGenerator(), safety, cache, Clock.fixed(NOW, ZoneOffset.UTC));
+        service = new ShortLinkService(repository, new CodeGenerator(), safety, cache,
+                new org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder(4), Clock.fixed(NOW, ZoneOffset.UTC));
     }
 
     private void saveReturnsArgument() {
@@ -147,5 +148,55 @@ class ShortLinkServiceTest {
                 new UpdateLinkRequest("https://old.example.com", null, "Renamed", NOW.minusSeconds(10), true), "localhost");
         assertEquals("Renamed", updated.getTitle());
         assertEquals(LinkStatus.EXPIRED, updated.statusAt(NOW));
+    }
+
+    @Test
+    void passwordProtectionRequiresAnAccountAndIsStoredHashed() {
+        assertThrows(ApiException.class, () -> service.create(null,
+                new CreateLinkRequest("https://example.com", null, null, null, "secret-1"), "localhost"));
+
+        when(repository.existsByCode(anyString())).thenReturn(false);
+        saveReturnsArgument();
+        ShortLink link = service.create(1L, new CreateLinkRequest("https://example.com", null, null, null, "secret-1"), "localhost");
+        assertTrue(link.isPasswordProtected());
+        assertNotEquals("secret-1", link.getPasswordHash());
+        assertTrue(link.getPasswordHash().startsWith("$2"));
+    }
+
+    @Test
+    void rejectsTooShortLinkPasswords() {
+        when(repository.existsByCode(anyString())).thenReturn(false);
+        ApiException e = assertThrows(ApiException.class, () -> service.create(1L,
+                new CreateLinkRequest("https://example.com", null, null, null, "abc"), "localhost"));
+        assertEquals(HttpStatus.BAD_REQUEST, e.getStatus());
+    }
+
+    @Test
+    void updateKeepsSetsOrRemovesThePassword() {
+        ShortLink link = new ShortLink("abc1234", "https://example.com", null, 1L, false, null, NOW);
+        link.protectWith("$2a$04$existing");
+        when(repository.findByIdAndOwnerId(3L, 1L)).thenReturn(Optional.of(link));
+        saveReturnsArgument();
+
+        service.update(1L, 3L, new UpdateLinkRequest("https://example.com", null, null, null, true, null, null), "localhost");
+        assertEquals("$2a$04$existing", link.getPasswordHash(), "omitted password keeps the current one");
+
+        service.update(1L, 3L, new UpdateLinkRequest("https://example.com", null, null, null, true, "new-pass", null), "localhost");
+        assertNotEquals("$2a$04$existing", link.getPasswordHash());
+
+        service.update(1L, 3L, new UpdateLinkRequest("https://example.com", null, null, null, true, null, true), "localhost");
+        assertFalse(link.isPasswordProtected());
+    }
+
+    @Test
+    void unlockChecksThePassword() {
+        String hash = new org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder(4).encode("open-sesame");
+        when(cache.resolve("locked1")).thenReturn(Optional.of(new ResolvedLink(9L, "locked1", "https://example.com/x", true, null, hash)));
+        assertEquals("https://example.com/x", service.unlock("locked1", "open-sesame").url());
+        ApiException wrong = assertThrows(ApiException.class, () -> service.unlock("locked1", "guess"));
+        assertEquals(HttpStatus.UNAUTHORIZED, wrong.getStatus());
+
+        when(cache.resolve("paused1")).thenReturn(Optional.of(new ResolvedLink(10L, "paused1", "https://example.com", false, null, hash)));
+        assertEquals(HttpStatus.GONE, assertThrows(ApiException.class, () -> service.unlock("paused1", "open-sesame")).getStatus());
     }
 }

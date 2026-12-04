@@ -10,6 +10,7 @@ import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Sort;
 import org.springframework.data.jpa.domain.Specification;
+import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -31,10 +32,12 @@ public class ShortLinkService {
     private final CodeGenerator codeGenerator;
     private final UrlSafetyService urlSafety;
     private final LinkCache cache;
+    private final PasswordEncoder passwordEncoder;
     private final Clock clock;
 
     public ShortLinkService(ShortLinkRepository repository, CodeGenerator codeGenerator, UrlSafetyService urlSafety,
-                            LinkCache cache, Clock clock) {
+                            LinkCache cache, PasswordEncoder passwordEncoder, Clock clock) {
+        this.passwordEncoder = passwordEncoder;
         this.repository = repository;
         this.codeGenerator = codeGenerator;
         this.urlSafety = urlSafety;
@@ -61,6 +64,11 @@ public class ShortLinkService {
         }
         String title = ownerId == null ? null : trimToNull(request.title());
         ShortLink link = new ShortLink(code, url, title, ownerId, alias != null, request.expiresAt(), now);
+        String password = blankToNull(request.password());
+        if (password != null) {
+            if (ownerId == null) throw ApiException.unauthorized("Sign in to protect a link with a password.");
+            link.protectWith(hashLinkPassword(password));
+        }
         try {
             return repository.saveAndFlush(link);
         } catch (DataIntegrityViolationException e) {
@@ -138,6 +146,12 @@ public class ShortLinkService {
         }
         boolean active = request.active() == null ? link.isActive() : request.active();
         link.update(url, trimToNull(request.title()), request.expiresAt(), active, now);
+        String password = blankToNull(request.password());
+        if (Boolean.TRUE.equals(request.removePassword())) {
+            link.protectWith(null);
+        } else if (password != null) {
+            link.protectWith(hashLinkPassword(password));
+        }
         try {
             repository.saveAndFlush(link);
         } catch (DataIntegrityViolationException e) {
@@ -153,6 +167,33 @@ public class ShortLinkService {
         ShortLink link = getOwned(ownerId, id);
         repository.delete(link);
         cache.evict(link.getCode());
+    }
+
+    /**
+     * Checks a visitor password for a protected link and returns the link to redirect to.
+     * Unknown, expired and disabled links fail the same way they do for plain redirects.
+     */
+    public ResolvedLink unlock(String code, String password) {
+        ResolvedLink link = cache.resolve(code).orElseThrow(() -> ApiException.notFound("Short link not found."));
+        if (!link.isAvailableAt(clock.instant())) {
+            throw new ApiException(org.springframework.http.HttpStatus.GONE, "This short link has expired or been disabled.");
+        }
+        if (link.passwordProtected() && (password == null || !passwordEncoder.matches(password, link.passwordHash()))) {
+            throw ApiException.unauthorized("Incorrect password.");
+        }
+        return link;
+    }
+
+    private String hashLinkPassword(String password) {
+        if (password.length() < 4) throw ApiException.badRequest("Link passwords must be at least 4 characters.");
+        if (password.getBytes(java.nio.charset.StandardCharsets.UTF_8).length > 72) {
+            throw ApiException.badRequest("Passwords can be at most 72 bytes.");
+        }
+        return passwordEncoder.encode(password);
+    }
+
+    private static String blankToNull(String value) {
+        return value == null || value.isBlank() ? null : value;
     }
 
     private String uniqueCode() {
