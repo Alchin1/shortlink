@@ -29,7 +29,7 @@ import java.util.regex.Pattern;
  */
 public class RateLimitFilter extends OncePerRequestFilter {
     private static final Pattern SHORT_CODE_PATH = Pattern.compile("^/[A-Za-z0-9_-]{3,32}$");
-    private static final Pattern AUTH_PATH = Pattern.compile("^/api/auth/(login|register|token)$");
+    private static final Pattern AUTH_PATH = Pattern.compile("^/api/auth/(login|register|token|forgot-password|reset-password)$");
 
     private final AppProperties.RateLimit limits;
     private final Cache<String, Bucket> buckets = Caffeine.newBuilder()

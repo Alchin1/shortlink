@@ -1,6 +1,7 @@
 package com.alchin.shortlink.auth;
 
 import com.alchin.shortlink.auth.AuthDtos.*;
+import com.alchin.shortlink.link.PublicUrls;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.servlet.http.HttpServletResponse;
@@ -18,8 +19,13 @@ public class AuthController {
     private final AuthService auth;
     private final TokenService tokens;
     private final AuthCookies cookies;
+    private final PasswordResetService passwordReset;
+    private final PublicUrls urls;
 
-    public AuthController(AuthService auth, TokenService tokens, AuthCookies cookies) {
+    public AuthController(AuthService auth, TokenService tokens, AuthCookies cookies, PasswordResetService passwordReset,
+                          PublicUrls urls) {
+        this.passwordReset = passwordReset;
+        this.urls = urls;
         this.auth = auth;
         this.tokens = tokens;
         this.cookies = cookies;
@@ -67,6 +73,22 @@ public class AuthController {
                                                        HttpServletResponse response) {
         User user = auth.changePassword(principal, request.currentPassword(), request.newPassword());
         return withSession(HttpStatus.OK, user, response);
+    }
+
+    @PostMapping("/forgot-password")
+    @Operation(summary = "Email a password reset link",
+            description = "Always returns 202, whether or not an account exists for the email. 503 when email is not configured.")
+    public ResponseEntity<Void> forgotPassword(@Valid @RequestBody ForgotPasswordRequest request) {
+        passwordReset.requestReset(request.email(), urls.base());
+        return ResponseEntity.accepted().build();
+    }
+
+    @PostMapping("/reset-password")
+    @Operation(summary = "Set a new password with the token from the reset email",
+            description = "The token is single-use and valid for one hour. All existing sessions are signed out.")
+    public ResponseEntity<Void> resetPassword(@Valid @RequestBody ResetPasswordRequest request) {
+        passwordReset.reset(request.token(), request.password());
+        return ResponseEntity.noContent().build();
     }
 
     @DeleteMapping("/me")
