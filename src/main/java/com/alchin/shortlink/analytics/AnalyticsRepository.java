@@ -74,6 +74,23 @@ public class AnalyticsRepository {
                 (rs, i) -> new Breakdown(rs.getString("label"), rs.getLong("value")));
     }
 
+    /** One recorded click as exported to CSV (no visitor hash or other identifiers). */
+    public record ClickRow(java.time.LocalDateTime time, String referrer, String browser, String os, String device) {}
+
+    /** Streams individual clicks of one link, newest first, with times in the given zone. */
+    public void clicks(long linkId, Instant from, String zone, int limit, java.util.function.Consumer<ClickRow> sink) {
+        String sql = """
+                select (c.clicked_at at time zone :tz) as local_time, c.referrer_host, c.browser, c.os, c.device
+                from link_clicks c
+                where c.link_id = :id and c.clicked_at >= :from
+                order by c.clicked_at desc
+                limit :limit""";
+        jdbc.query(sql, params(linkId, from).addValue("tz", zone).addValue("limit", limit), rs -> {
+            sink.accept(new ClickRow(rs.getObject("local_time", java.time.LocalDateTime.class),
+                    rs.getString("referrer_host"), rs.getString("browser"), rs.getString("os"), rs.getString("device")));
+        });
+    }
+
     private static MapSqlParameterSource params(long id, Instant from) {
         return new MapSqlParameterSource()
                 .addValue("id", id)

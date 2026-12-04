@@ -85,6 +85,30 @@ public class LinkController {
         return analytics.forLink(link, toResponse(link), days, tz);
     }
 
+    @GetMapping(value = "/{id}/analytics.csv", produces = "text/csv")
+    @Operation(summary = "Export analytics for one of your links as CSV",
+            description = "dataset=daily: one row per day with clicks and unique visitors. dataset=clicks: one row per click "
+                    + "(time, referrer, browser, OS, device; at most 100,000 rows).")
+    public void exportCsv(@AuthenticationPrincipal AuthUser user, @PathVariable Long id,
+                          @RequestParam(defaultValue = "30") int days,
+                          @RequestParam(defaultValue = "UTC") String tz,
+                          @RequestParam(defaultValue = "daily") String dataset,
+                          jakarta.servlet.http.HttpServletResponse response) throws java.io.IOException {
+        ShortLink link = links.getOwned(user.id(), id);
+        // Validate before committing the response so errors still return JSON.
+        if (!dataset.equals("daily") && !dataset.equals("clicks")) {
+            throw com.alchin.shortlink.common.ApiException.badRequest("dataset must be daily or clicks.");
+        }
+        String filename = "shortlink-%s-%s-%dd.csv".formatted(link.getCode(), dataset, days);
+        java.io.StringWriter buffer = new java.io.StringWriter();
+        analytics.exportCsv(link, days, tz, dataset, buffer);
+        response.setContentType("text/csv;charset=UTF-8");
+        response.setHeader("Content-Disposition",
+                org.springframework.http.ContentDisposition.attachment().filename(filename).build().toString());
+        response.setHeader("Cache-Control", "no-store");
+        response.getWriter().write(buffer.toString());
+    }
+
     private LinkResponse toResponse(ShortLink link) {
         Instant now = clock.instant();
         return LinkResponse.from(link, urls.shortUrl(link.getCode()), now);

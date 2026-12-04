@@ -57,6 +57,43 @@ public class AnalyticsService {
                 analytics.breakdown(Scope.OWNER, ownerId, range.from(), Dimension.DEVICE, 5));
     }
 
+    /** Maximum number of individual clicks in one CSV export. */
+    public static final int MAX_EXPORT_ROWS = 100_000;
+
+    /**
+     * Writes CSV for one link: {@code daily} gives one row per day (clicks and unique visitors),
+     * {@code clicks} gives one row per recorded click.
+     */
+    @Transactional(readOnly = true)
+    public void exportCsv(ShortLink link, int days, String tz, String dataset, java.io.Writer out) throws java.io.IOException {
+        Range range = range(days, tz);
+        String zone = range.zone().getId();
+        switch (dataset == null ? "daily" : dataset) {
+            case "daily" -> {
+                out.write(com.alchin.shortlink.common.Csv.row("date", "clicks", "unique_visitors"));
+                for (DailyPoint p : fill(range, analytics.daily(Scope.LINK, link.getId(), range.from(), zone))) {
+                    out.write(com.alchin.shortlink.common.Csv.row(p.date(), p.clicks(), p.visitors()));
+                }
+            }
+            case "clicks" -> {
+                out.write(com.alchin.shortlink.common.Csv.row("time (" + zone + ")", "referrer", "browser", "os", "device"));
+                java.io.UncheckedIOException[] failure = new java.io.UncheckedIOException[1];
+                analytics.clicks(link.getId(), range.from(), zone, MAX_EXPORT_ROWS, row -> {
+                    if (failure[0] != null) return;
+                    try {
+                        out.write(com.alchin.shortlink.common.Csv.row(row.time().withNano(0),
+                                row.referrer() == null ? "Direct" : row.referrer(), row.browser(), row.os(), row.device()));
+                    } catch (java.io.IOException e) {
+                        failure[0] = new java.io.UncheckedIOException(e);
+                    }
+                });
+                if (failure[0] != null) throw failure[0].getCause();
+            }
+            default -> throw ApiException.badRequest("dataset must be daily or clicks.");
+        }
+        out.flush();
+    }
+
     Range range(int days, String tz) {
         if (days < 1 || days > 365) throw ApiException.badRequest("days must be between 1 and 365.");
         ZoneId zone;
