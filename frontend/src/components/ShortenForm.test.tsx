@@ -61,7 +61,7 @@ describe('ShortenForm', () => {
     expect(screen.getByLabelText(/custom alias/i)).toBeDisabled();
     unmount();
 
-    renderWithProviders(<ShortenForm user={{ id: 1, name: 'Ada', email: 'a@e.com', createdAt: '' }} />);
+    renderWithProviders(<ShortenForm user={{ id: 1, name: 'Ada', email: 'a@e.com', createdAt: '', emailVerified: true }} />);
     await userEvent.click(screen.getByRole('button', { name: /custom alias/i }));
     expect(screen.getByLabelText(/custom alias/i)).toBeEnabled();
   });

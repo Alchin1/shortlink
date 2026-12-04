@@ -12,6 +12,9 @@ const Dashboard = lazy(() => import('./pages/Dashboard'));
 const LinkAnalytics = lazy(() => import('./pages/LinkAnalytics'));
 const Settings = lazy(() => import('./pages/Settings'));
 const Unlock = lazy(() => import('./pages/Unlock'));
+const ForgotPasswordPage = lazy(() => import('./pages/AccountRecovery').then((m) => ({ default: m.ForgotPasswordPage })));
+const ResetPasswordPage = lazy(() => import('./pages/AccountRecovery').then((m) => ({ default: m.ResetPasswordPage })));
+const VerifyEmailPage = lazy(() => import('./pages/AccountRecovery').then((m) => ({ default: m.VerifyEmailPage })));
 const About = lazy(() => import('./pages/legal').then((m) => ({ default: m.About })));
 const Privacy = lazy(() => import('./pages/legal').then((m) => ({ default: m.Privacy })));
 const Terms = lazy(() => import('./pages/legal').then((m) => ({ default: m.Terms })));
@@ -36,6 +39,9 @@ export function AppRoutes() {
           <Route path="privacy" element={<Privacy />} />
           <Route path="terms" element={<Terms />} />
           <Route path="unlock/:code" element={<Unlock />} />
+          <Route path="forgot-password" element={<ForgotPasswordPage />} />
+          <Route path="reset-password" element={<ResetPasswordPage />} />
+          <Route path="verify-email" element={<VerifyEmailPage />} />
           <Route path="dashboard" element={<RequireAuth><Dashboard /></RequireAuth>} />
           <Route path="links/:id" element={<RequireAuth><LinkAnalytics /></RequireAuth>} />
           <Route path="settings" element={<RequireAuth><Settings /></RequireAuth>} />

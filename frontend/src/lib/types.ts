@@ -5,6 +5,11 @@ export interface User {
   name: string;
   email: string;
   createdAt: string;
+  emailVerified: boolean;
+}
+
+export interface ClientConfig {
+  emailEnabled: boolean;
 }
 
 export interface Link {

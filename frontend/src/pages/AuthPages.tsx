@@ -9,9 +9,10 @@ import { safeNext } from '../components/RequireAuth';
 import { ApiError, authApi } from '../lib/api';
 import { ME_KEY, useAuth } from '../hooks/useAuth';
 import { useDocumentTitle } from '../hooks/useDocumentTitle';
+import { useConfig } from '../hooks/useConfig';
 import { cn } from '../lib/cn';
 
-function AuthShell({ title, subtitle, children }: { title: string; subtitle: ReactNode; children: ReactNode }) {
+export function AuthShell({ title, subtitle, children }: { title: string; subtitle: ReactNode; children: ReactNode }) {
   return (
     <div className="mx-auto grid min-h-[calc(100dvh-4rem)] max-w-6xl lg:grid-cols-2">
       <div className="flex items-center justify-center px-4 py-12 sm:px-6">
@@ -48,7 +49,7 @@ function AuthShell({ title, subtitle, children }: { title: string; subtitle: Rea
   );
 }
 
-function PasswordInput({ id, value, onChange, invalid, autoComplete }: { id: string; value: string; onChange: (v: string) => void; invalid?: boolean; autoComplete: string }) {
+export function PasswordInput({ id, value, onChange, invalid, autoComplete }: { id: string; value: string; onChange: (v: string) => void; invalid?: boolean; autoComplete: string }) {
   const [visible, setVisible] = useState(false);
   return (
     <div className="relative">
@@ -84,6 +85,7 @@ export function LoginPage() {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [errors, setErrors] = useState<Record<string, string>>({});
+  const { data: config } = useConfig();
 
   const mutation = useMutation({
     mutationFn: () => authApi.login(email, password),
@@ -121,6 +123,13 @@ export function LoginPage() {
         <Field label="Password" htmlFor="login-password" error={errors.password}>
           <PasswordInput id="login-password" autoComplete="current-password" value={password} onChange={setPassword} invalid={Boolean(errors.password)} />
         </Field>
+        {config?.emailEnabled && (
+          <p className="-mt-2 text-right text-sm">
+            <Link to="/forgot-password" className="font-medium text-emerald-700 hover:underline dark:text-emerald-400">
+              Forgot password?
+            </Link>
+          </p>
+        )}
         {errors.form && (
           <p role="alert" className="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700 dark:bg-red-500/10 dark:text-red-300">
             {errors.form}

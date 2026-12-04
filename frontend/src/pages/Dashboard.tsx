@@ -6,6 +6,7 @@ import { Button, Card, ErrorNotice, Input, Select, Skeleton, StatusBadge } from 
 import { StatTile } from '../components/StatTile';
 import { ClicksChart } from '../components/ClicksChart';
 import { BreakdownList } from '../components/BreakdownList';
+import { VerifyEmailBanner } from '../components/VerifyEmailBanner';
 import { LinkFormDialog } from '../components/LinkFormDialog';
 import { LinkActions } from '../components/LinkActions';
 import { linksApi, statsApi } from '../lib/api';
@@ -31,6 +32,7 @@ export default function Dashboard() {
 
   return (
     <div className="mx-auto max-w-6xl px-4 py-10 sm:px-6">
+      <VerifyEmailBanner />
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div>
           <p className="text-sm text-slate-500 dark:text-slate-400">Dashboard</p>

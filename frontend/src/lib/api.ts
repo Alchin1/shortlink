@@ -1,5 +1,6 @@
 import { qrStyleParams, type QrStyle } from './qr';
 import type {
+  ClientConfig,
   CreateLinkInput,
   Link,
   LinkAnalytics,
@@ -108,6 +109,11 @@ export const authApi = {
   register: (name: string, email: string, password: string) =>
     request<User>('/api/auth/register', { method: 'POST', body: { name, email, password } }),
   logout: () => request<void>('/api/auth/logout', { method: 'POST' }),
+  forgotPassword: (email: string) => request<void>('/api/auth/forgot-password', { method: 'POST', body: { email } }),
+  resetPassword: (token: string, password: string) =>
+    request<void>('/api/auth/reset-password', { method: 'POST', body: { token, password } }),
+  verifyEmail: (token: string) => request<User>('/api/auth/verify-email', { method: 'POST', body: { token } }),
+  resendVerification: () => request<void>('/api/auth/verify-email/send', { method: 'POST' }),
   changePassword: (currentPassword: string, newPassword: string) =>
     request<User>('/api/auth/password', { method: 'PUT', body: { currentPassword, newPassword } }),
   deleteAccount: (password: string) => request<void>('/api/auth/me', { method: 'DELETE', body: { password } }),
@@ -145,6 +151,10 @@ export const linksApi = {
   remove: (id: number) => request<void>(`/api/links/${id}`, { method: 'DELETE' }),
   analytics: (id: number, days: number) =>
     request<LinkAnalytics>(`/api/links/${id}/analytics?days=${days}&tz=${encodeURIComponent(browserTimeZone())}`),
+};
+
+export const configApi = {
+  get: () => request<ClientConfig>('/api/config'),
 };
 
 export const unlockApi = {
