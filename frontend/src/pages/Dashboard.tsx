@@ -1,8 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Link as RouterLink, useSearchParams } from 'react-router';
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
-import { ChevronLeft, ChevronRight, Globe, Link2, MousePointerClick, Plus, Search, Sparkles, Users } from 'lucide-react';
-import { LockKeyhole } from 'lucide-react';
+import { ChevronLeft, ChevronRight, Globe, Link2, MousePointerClick, Plus, Search, Sparkles, LockKeyhole, Users } from 'lucide-react';
 import { Button, Card, ErrorNotice, Input, Select, Skeleton, StatusBadge } from '../components/ui';
 import { StatTile } from '../components/StatTile';
 import { ClicksChart } from '../components/ClicksChart';

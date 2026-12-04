@@ -157,6 +157,12 @@ export const statsApi = {
     request<Overview>(`/api/stats/overview?days=${days}&tz=${encodeURIComponent(browserTimeZone())}`),
 };
 
+/** Same-origin download URL for a link's analytics as CSV (sent with the session cookie). */
+export function analyticsCsvUrl(id: number, days: number, dataset: 'daily' | 'clicks') {
+  const params = new URLSearchParams({ days: String(days), tz: browserTimeZone(), dataset });
+  return `/api/links/${id}/analytics.csv?${params}`;
+}
+
 export function qrUrl(code: string, format: 'png' | 'svg' = 'png', options: { size?: number; download?: boolean } = {}) {
   const params = new URLSearchParams({ format });
   if (format === 'png') params.set('size', String(options.size ?? 512));

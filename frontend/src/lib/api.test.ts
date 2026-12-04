@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { ApiError, linksApi, request, updateFrom } from './api';
+import { analyticsCsvUrl, ApiError, linksApi, request, updateFrom } from './api';
 import { jsonResponse, mockFetch } from '../test/utils';
 import type { Link } from './types';
 
@@ -75,5 +75,15 @@ describe('updateFrom', () => {
   it('keeps every current field and overrides the given ones', () => {
     const link = { originalUrl: 'https://e.com/', code: 'abc1234', title: null, expiresAt: null, active: true } as Link;
     expect(updateFrom(link, { active: false })).toEqual({ url: 'https://e.com/', alias: 'abc1234', title: '', expiresAt: null, active: false });
+  });
+});
+
+describe('analyticsCsvUrl', () => {
+  it('builds a same-origin export URL with range, time zone and dataset', () => {
+    const url = new URL(analyticsCsvUrl(42, 7, 'clicks'), 'http://localhost');
+    expect(url.pathname).toBe('/api/links/42/analytics.csv');
+    expect(url.searchParams.get('days')).toBe('7');
+    expect(url.searchParams.get('dataset')).toBe('clicks');
+    expect(url.searchParams.get('tz')).toBeTruthy();
   });
 });

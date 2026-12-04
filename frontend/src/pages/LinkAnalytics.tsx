@@ -1,14 +1,13 @@
 import { Link as RouterLink, useNavigate, useParams, useSearchParams } from 'react-router';
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
-import { ArrowLeft, CalendarClock, AppWindow, Globe, Monitor, MousePointerClick, Smartphone, Users, Clock } from 'lucide-react';
-import { LockKeyhole } from 'lucide-react';
+import { ArrowLeft, CalendarClock, AppWindow, Globe, Monitor, MousePointerClick, Smartphone, Users, Clock, LockKeyhole, Download } from 'lucide-react';
 import { Card, ErrorNotice, Skeleton, StatusBadge } from '../components/ui';
 import { StatTile } from '../components/StatTile';
 import { ClicksChart } from '../components/ClicksChart';
 import { BreakdownList } from '../components/BreakdownList';
 import { LinkActions } from '../components/LinkActions';
 import { RangePicker } from './Dashboard';
-import { ApiError, linksApi } from '../lib/api';
+import { analyticsCsvUrl, ApiError, linksApi } from '../lib/api';
 import { useDocumentTitle } from '../hooks/useDocumentTitle';
 import { displayUrl } from '../lib/url';
 import { formatCompact, formatDateTime, formatNumber, timeAgo } from '../lib/format';
@@ -90,7 +89,19 @@ export default function LinkAnalytics() {
 
       <div className="mt-8 flex flex-wrap items-center justify-between gap-3">
         <h2 className="text-lg font-semibold text-slate-900 dark:text-white">Performance</h2>
-        <RangePicker value={days} onChange={(d) => setParams(d === 30 ? {} : { days: String(d) }, { replace: true })} />
+        <div className="flex flex-wrap items-center gap-2">
+          {link && (
+            <div className="flex items-center gap-1" role="group" aria-label={`Export the last ${days} days as CSV`}>
+              <a href={analyticsCsvUrl(link.id, days, 'daily')} download className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-slate-200 px-3 text-sm font-medium text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:text-slate-200 dark:hover:bg-slate-800">
+                <Download className="h-4 w-4" aria-hidden /> Daily CSV
+              </a>
+              <a href={analyticsCsvUrl(link.id, days, 'clicks')} download className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-slate-200 px-3 text-sm font-medium text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:text-slate-200 dark:hover:bg-slate-800">
+                <Download className="h-4 w-4" aria-hidden /> Clicks CSV
+              </a>
+            </div>
+          )}
+          <RangePicker value={days} onChange={(d) => setParams(d === 30 ? {} : { days: String(d) }, { replace: true })} />
+        </div>
       </div>
 
       <div className="mt-4 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
