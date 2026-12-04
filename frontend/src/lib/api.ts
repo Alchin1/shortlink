@@ -1,3 +1,4 @@
+import { qrStyleParams, type QrStyle } from './qr';
 import type {
   CreateLinkInput,
   Link,
@@ -163,8 +164,12 @@ export function analyticsCsvUrl(id: number, days: number, dataset: 'daily' | 'cl
   return `/api/links/${id}/analytics.csv?${params}`;
 }
 
-export function qrUrl(code: string, format: 'png' | 'svg' = 'png', options: { size?: number; download?: boolean } = {}) {
-  const params = new URLSearchParams({ format });
+export function qrUrl(
+  code: string,
+  format: 'png' | 'svg' = 'png',
+  options: { size?: number; download?: boolean; style?: QrStyle } = {},
+) {
+  const params = new URLSearchParams({ format, ...(options.style ? qrStyleParams(options.style) : {}) });
   if (format === 'png') params.set('size', String(options.size ?? 512));
   if (options.download) params.set('download', 'true');
   return `/api/qr/${encodeURIComponent(code)}?${params}`;
