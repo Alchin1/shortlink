@@ -13,10 +13,12 @@ export default defineConfig({
     proxy: {
       '/api': backend,
       '/actuator': backend,
+      '/robots.txt': backend,
+      '/sitemap.xml': backend,
       '^/[A-Za-z0-9_-]{3,32}$': {
         target: backend,
         bypass: (req) =>
-          /^\/(login|register|dashboard|settings|about|privacy|terms)$/.test(req.url ?? '') ? req.url : undefined,
+          /^\/(login|register|dashboard|settings|about|privacy|terms|forgot-password|reset-password|verify-email)(\?.*)?$/.test(req.url ?? '') ? req.url : undefined,
       },
     },
   },
