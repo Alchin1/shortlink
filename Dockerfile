@@ -18,7 +18,7 @@ COPY --from=frontend /app/frontend/dist frontend/dist
 RUN mvn -q -B -DskipTests package
 
 # 3) Minimal runtime image, running as an unprivileged user
-FROM eclipse-temurin:21-jre-alpine
+FROM eclipse-temurin:25-jre-alpine
 RUN addgroup -S shortlink && adduser -S shortlink -G shortlink
 WORKDIR /app
 COPY --from=backend /app/target/shortlink-*.jar app.jar
